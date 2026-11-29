@@ -191,3 +191,6 @@ html:not([data-motion="off"]) .lp-chip:hover { color: var(--ink); }
 .lp-name__app { margin-top: var(--s-2); padding-left: var(--s-4); border-left: 2px solid #b5d86a; color: var(--ink) !important; font-weight: 500 !important; }
 #name { padding-bottom: var(--s-6); }
 @media (max-width: 639px) { .lp-name__def p { font-size: 17px; } #name { padding-bottom: var(--s-4); } }
+
+/* 휴대폰에서는 설치할 수 없어서 첫 화면의 Windows 다운로드 버튼을 숨겨요(메뉴바 쪽은 1280px 아래에서 이미 숨김) */
+@media (max-width: 639px) { .lp-page .btn.lp-win-btn { display: none; } }

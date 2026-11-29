@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .taste-skill/
+
+# 사용 영상 녹화 작업 폴더 (scripts/record-demo.mjs)
+.record

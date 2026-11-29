@@ -84,6 +84,7 @@ frontend/src
  └─ sectionTree.ts  평평한 섹션 목록 → 트리, 정렬
 frontend/public/sw.js  인터넷 없이도 앱 화면이 열리게 사이트 파일을 남기는 서비스 워커
 frontend/db-tests  로컬 Supabase에 대고 도는 통합 테스트
+frontend/scripts/record-demo.mjs  소개 화면 사용 영상 다시 찍기 (로컬 개발 서버·로컬 Supabase·Chrome·ffmpeg 필요, 로컬 테스트 계정만 써요)
 desktop/src-tauri  Windows PC 앱(Tauri 2): memoir-note.vercel.app을 여는 창, 아이콘
 ```
 
