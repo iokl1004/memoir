@@ -31,6 +31,8 @@ self.addEventListener('fetch', event => {
   const req = event.request
   const url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== self.location.origin) return
+  // 영상은 조각(Range)으로 받아서 남겨 두지 않아요. 인터넷이 없으면 소개 화면의 영상만 안 나와요.
+  if (url.pathname.startsWith('/media/')) return
 
   if (req.mode === 'navigate') {
     // 주소 뒤의 ?app=desktop, ?reset=... 과 상관없이 같은 앱 화면이에요.

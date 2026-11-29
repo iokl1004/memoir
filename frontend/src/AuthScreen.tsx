@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from './api'
 import { useCaptcha } from './captcha'
-import DesktopDownload from './DesktopDownload'
+import DesktopDownload, { isDesktopApp } from './DesktopDownload'
 import ThemeToggle from './ThemeToggle'
 import { AUTO_LOGIN_KEY, SAVED_EMAIL_KEY } from './supabase'
 
@@ -28,12 +28,14 @@ const BUSY: Partial<Record<Mode, string>> = {
   login: '로그인하는 중', signup: '가입하는 중', forgot: '링크를 보내는 중', reset: '패스워드를 변경하는 중',
 }
 
-export default function AuthScreen({ onLogin, resetToken }: {
+export default function AuthScreen({ onLogin, resetToken, initialMode = 'login' }: {
   onLogin: (user: User) => void
+  /** 소개 화면의 "무료로 계정 만들기"로 오면 signup(/login?mode=signup) */
+  initialMode?: 'login' | 'signup'
   /** 메일 링크(?reset=...)로 들어오면 그 토큰. 새 패스워드 화면을 바로 보여줘요. */
   resetToken?: string
 }) {
-  const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'login')
+  const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : initialMode)
   const [errors, setErrors] = useState<Errors>({})
   const [status, setStatus] = useState('')
   const [sentTo, setSentTo] = useState('')
@@ -141,9 +143,14 @@ export default function AuthScreen({ onLogin, resetToken }: {
     <main className="auth">
       <div className="auth__theme"><ThemeToggle /></div>
       <div className="auth__panel">
-        <p className="brand">
-          <span className="brand__mark" aria-hidden="true">m</span> memoir
-        </p>
+        {/* PC 앱에는 소개 화면이 없어서 이름만 보여요. 웹에서는 누르면 소개 화면으로 가요. */}
+        {isDesktopApp ? (
+          <p className="brand"><span className="brand__mark" aria-hidden="true">m</span> memoir</p>
+        ) : (
+          <a className="brand brand--link" href="/" aria-label="memoir 소개 화면으로">
+            <span className="brand__mark" aria-hidden="true">m</span> memoir
+          </a>
+        )}
         <h1 className="auth__title">{TITLES[mode]}</h1>
         <p className="auth__lead">
           {mode === 'forgot' ? '가입한 이메일을 적으면, 패스워드를 다시 정하는 링크를 메일로 보내 드려요.'

@@ -1,5 +1,5 @@
 /** PC 앱 설치 파일. desktop.yml이 릴리스마다 같은 이름으로 올려서 주소가 바뀌지 않아요. */
-const DOWNLOAD_URL = 'https://github.com/iokl1004/memoir/releases/latest/download/memoir-setup.exe'
+export const DOWNLOAD_URL = 'https://github.com/iokl1004/memoir/releases/latest/download/memoir-setup.exe'
 const DESKTOP_KEY = 'memoir-desktop'
 
 // PC 앱 창은 ?app=desktop으로 열려요(desktop/src-tauri/tauri.conf.json). 앱의 저장소는 브라우저와 따로라서,
@@ -11,8 +11,11 @@ if (url.searchParams.get('app') === 'desktop') {
   window.history.replaceState(null, '', url.pathname + url.search + url.hash)
 }
 
+/** PC 앱 창 안이면 true. 앱은 소개 화면 없이 로그인부터 보여요. */
+export const isDesktopApp = localStorage.getItem(DESKTOP_KEY) === '1'
+
 /** Windows 브라우저에서만 보여요. 휴대폰, Mac, PC 앱 안에서는 숨겨요. */
-const showDesktopDownload = localStorage.getItem(DESKTOP_KEY) !== '1' && navigator.userAgent.includes('Windows')
+const showDesktopDownload = !isDesktopApp && navigator.userAgent.includes('Windows')
 
 /** title이 있으면 계정 창의 한 칸(제목 + 링크)으로 보여요. */
 export default function DesktopDownload({ title }: { title?: string }) {

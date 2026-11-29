@@ -103,6 +103,7 @@ html:not([data-motion="off"]) .btn.btn--danger:hover { background: color-mix(in 
 .status:empty { min-height: 0; }
 .muted { color: var(--muted); }
 
+.brand--link { justify-self: start; min-height: 44px; color: var(--ink); text-decoration: none; }
 .brand { display: flex; align-items: center; gap: var(--s-2); font: 500 18px/1 var(--font-display); letter-spacing: -0.02em; }
 .brand__mark {
   display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-sm);
