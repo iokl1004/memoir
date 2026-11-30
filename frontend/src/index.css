@@ -542,17 +542,15 @@ html[data-motion="off"] .toast { animation: none; }
 .admin__title { display: flex; align-items: end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-2); }
 .admin__title h1 { font: var(--display-weight) 28px/1.2 var(--font-display); letter-spacing: var(--display-tracking); }
 .admin__error { color: var(--error); }
-.admin-card { padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--surface); }
+/* cards are the kit's .card: one card style, and the motion layer lifts the clickable ones 2px */
 .admin-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-4); }
 .admin-card__head h2 { font: 500 var(--t-body)/1.4 var(--font-text); }
 .admin-card__sub { font-size: var(--t-small); color: var(--muted); line-height: 1.5; }
 .admin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
-.admin-tile { display: grid; gap: var(--s-1); align-content: start; width: 100%; height: 100%; text-align: left; color: var(--ink); font: inherit; }
-/* clickable totals open the member list: the border darkens on hover, a ring shows on keyboard focus */
-.admin-click { cursor: pointer; transition: border-color var(--m-out, 120ms) var(--ease); }
-.admin-click:hover { border-color: color-mix(in oklab, var(--ink) 32%, transparent); transition-duration: var(--m-in, 150ms); }
-.admin-click:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-button.admin-tile::after { content: "목록 보기 →"; margin-top: var(--s-2); font-size: var(--t-small); color: var(--muted); }
+.admin-tile { gap: var(--s-1); width: 100%; height: 100%; text-align: left; color: var(--ink); font: inherit; }
+button.admin-tile { cursor: pointer; }
+:is(button.admin-tile, .admin-meter):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button.admin-tile::after { content: "목록 보기 →"; margin-top: auto; padding-top: var(--s-2); font-size: var(--t-small); color: var(--muted); }
 .admin-tile__label { font-size: var(--t-small); color: var(--muted); }
 .admin-tile__value { font: 600 28px/1.15 var(--font-text); font-variant-numeric: tabular-nums; }
 
@@ -565,7 +563,7 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: var(--s-2);
 .admin-bars li:is(:hover, :focus-within) span { background: color-mix(in oklab, var(--accent) 70%, var(--ink)); }
 .admin-bars button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 2px; }
 .admin-bars li::after {
-  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; z-index: 1;
+  content: attr(data-tip) / ""; position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; z-index: 1;
   padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--ink); color: var(--bg);
   font-size: var(--t-small); white-space: nowrap; pointer-events: none; opacity: 0;
 }
@@ -576,10 +574,13 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: var(--s-2);
 .admin-table { margin-top: var(--s-4); font-size: var(--t-small); }
 .admin-table summary { cursor: pointer; color: var(--muted); }
 .admin-table table { margin-top: var(--s-2); border-collapse: collapse; }
-.admin-table :is(th, td) { padding: var(--s-1) var(--s-4) var(--s-1) 0; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.admin-table :is(th, td) { padding: 0 var(--s-4) 0 0; height: 44px; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 
 /* free-tier meters: the fill carries severity, the track is a lighter step of the same colour */
 .admin-meter { display: block; width: calc(100% + 2 * var(--s-3)); margin: 0 calc(-1 * var(--s-3)); padding: var(--s-3); border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; }
+.admin-meter { cursor: pointer; transition: background-color var(--m-out, 120ms) var(--ease); }
+/* a meter opens a list too: on hover it gains a faint fill, like the kit's outline buttons */
+@media (hover: hover) and (pointer: fine) { .admin-meter:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); transition-duration: var(--m-in, 150ms); } }
 .admin-meter + .admin-meter { margin-top: var(--s-1); }
 .admin-meter__head { display: flex; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-2); font-size: var(--t-small); }
 .admin-meter__value { color: var(--muted); font-variant-numeric: tabular-nums; }

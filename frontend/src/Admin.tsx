@@ -81,7 +81,7 @@ function MemberList({ query, onClose }: { query: ListQuery; onClose: () => void 
 function Meter({ label, used, limit, onOpen }: { label: string; used: number; limit: number; onOpen: () => void }) {
   const share = used / limit
   return (
-    <button type="button" className="admin-meter admin-click" onClick={onOpen}
+    <button type="button" className="admin-meter" onClick={onOpen}
             aria-label={`${label} ${mb(used)}, 한도의 ${Math.round(share * 100)}%. 많이 쓴 회원 보기`}>
       <span className="admin-meter__head">
         <span>{label}</span>
@@ -100,7 +100,7 @@ function Signups({ counts, onOpen }: { counts: number[]; onOpen: (q: ListQuery) 
   const week = counts.slice(-7).reduce((a, b) => a + b, 0)
   const month = counts.reduce((a, b) => a + b, 0)
   return (
-    <section className="admin-card admin-signups" aria-labelledby="signups-title">
+    <section className="card m-nolift admin-card admin-signups" aria-labelledby="signups-title">
       <div className="admin-card__head">
         <h2 id="signups-title">최근 30일 가입</h2>
         <p className="admin-card__sub">7일 {num(week)}명 · 30일 {num(month)}명</p>
@@ -117,10 +117,20 @@ function Signups({ counts, onOpen }: { counts: number[]; onOpen: (q: ListQuery) 
       </ol>
       <div className="admin-bars__axis" aria-hidden="true"><span>{days[0].label}</span><span>오늘</span></div>
       <details className="admin-table">
-        <summary>표로 보기</summary>
+        <summary>날짜별 표로 보기</summary>
         <table>
-          <thead><tr><th scope="col">날짜</th><th scope="col">가입</th></tr></thead>
-          <tbody>{counts.map((n, i) => <tr key={i}><td>{days[i].label}</td><td>{num(n)}명</td></tr>).reverse()}</tbody>
+          <thead><tr><th scope="col">날짜</th><th scope="col">가입</th><th scope="col"><span className="sr-only">목록</span></th></tr></thead>
+          <tbody>{counts.map((n, i) => (
+            <tr key={i}>
+              <td>{days[i].label}</td><td>{num(n)}명</td>
+              <td>{n > 0 && (
+                <button type="button" className="textbtn"
+                        onClick={() => onOpen({ title: `${days[i].label} 가입한 회원`, filter: 'day', day: days[i].iso })}>
+                  회원 보기<span className="sr-only">: {days[i].label}</span>
+                </button>
+              )}</td>
+            </tr>
+          )).reverse()}</tbody>
         </table>
       </details>
     </section>
@@ -151,8 +161,8 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
 
   const tiles: [label: string, value: number, note?: string, filter?: ListQuery['filter']][] = stats ? [
     ['가입자', stats.users, undefined, 'all'],
-    ['오늘 쓴 사람', stats.active_1d, '최근 24시간 안에 메모를 씀', 'active_1d'],
-    ['이번 주 쓴 사람', stats.active_7d, '최근 7일 안에 메모를 씀', 'active_7d'],
+    ['오늘 쓴 사람', stats.active_1d, '최근 24시간', 'active_1d'],
+    ['이번 주 쓴 사람', stats.active_7d, '최근 7일', 'active_7d'],
     ['메모', stats.memos, `휴지통 ${num(stats.trashed)}개 별도`],
     ['섹션', stats.sections],
     ['그림', stats.images],
@@ -179,7 +189,7 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
           </div>
           {stats && (
             <button type="button" className="btn btn--secondary btn--sm" onClick={load}
-                    title={loadedAt && `${loadedAt.toLocaleTimeString('ko-KR')}에 불러옴`}>새로 불러오기</button>
+                    title={loadedAt && `${loadedAt.toLocaleTimeString('ko-KR')}에 불러옴`}>숫자 새로 불러오기</button>
           )}
         </div>
 
@@ -196,8 +206,8 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
                 return (
                   <li key={label}>
                     {filter
-                      ? <button type="button" className="admin-card admin-tile admin-click" onClick={() => setList({ title: label, filter })}>{body}</button>
-                      : <div className="admin-card admin-tile">{body}</div>}
+                      ? <button type="button" className="card admin-card admin-tile" onClick={() => setList({ title: label, filter })}>{body}</button>
+                      : <div className="card m-nolift admin-card admin-tile">{body}</div>}
                   </li>
                 )
               })}
@@ -205,7 +215,7 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
 
             <Signups counts={stats.signups} onOpen={setList} />
 
-            <section className="admin-card" aria-labelledby="storage-title">
+            <section className="card m-nolift admin-card" aria-labelledby="storage-title">
               <div className="admin-card__head">
                 <h2 id="storage-title">무료 한도</h2>
                 <p className="admin-card__sub">그림 저장 공간을 80% 넘게 쓴 사람 {num(stats.near_quota)}명 (한 사람 50MB)</p>
