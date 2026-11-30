@@ -429,7 +429,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
           <ThemeToggle />
           {isDemo(user) ? <>
             {/* 체험: 바꾼 내용은 이 탭에만 있어요. 나가거나 가입하면 페이지를 새로 열어 깨끗하게 시작해요. */}
-            <span className="topbar__email" title="바꾼 내용은 이 탭에만 있고, 새로고침하면 처음 예시로 돌아가요.">체험 중 · 저장되지 않아요</span>
+            <span className="topbar__email" title="체험 중이에요. 바꾼 내용은 이 탭에만 있고, 새로고침하면 처음 예시로 돌아가요.">체험 중</span>
             <ExportButton label="내보내기" />
             <a className="textbtn" href="/">나가기</a>
             <a className="btn btn--primary btn--sm" href="/login?mode=signup">무료로 가입하기</a>
