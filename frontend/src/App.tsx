@@ -10,6 +10,8 @@ import Workspace from './Workspace'
 
 // 소개 화면은 처음 오는 사람만 봐서 따로 받아요.
 const Landing = lazy(() => import('./Landing'))
+// 운영 현황(/admin)은 관리자만 열어요.
+const Admin = lazy(() => import('./Admin'))
 
 /** 주소를 바꾸되 페이지는 다시 열지 않아요. 로그인 화면은 /login, 메모 화면과 소개 화면은 / 예요. */
 function goTo(path: string) {
@@ -31,6 +33,8 @@ export default function App() {
   const [resetToken, setResetToken] = useState(takeResetToken)
   // 가입 없는 체험(/demo)은 로그인을 확인하지 않고 예시 메모로 바로 열어요.
   const demo = window.location.pathname === '/demo'
+  const admin = window.location.pathname === '/admin'
+  const home = admin ? '/admin' : '/'
   // undefined: 아직 확인 중, null: 로그인 안 됨
   const [user, setUser] = useState<User | null | undefined>(demo ? DEMO_USER : undefined)
   // 로그인하지 않았으면 /에서는 소개 화면, 그 밖의 주소(/login)에서는 로그인 화면을 보여요.
@@ -43,7 +47,7 @@ export default function App() {
     // 재설정 링크로 왔으면 로그인돼 있어도 새 패스워드 화면부터 보여줘요. (처음 한 번만 확인해요)
     const viaResetLink = resetToken !== undefined
     currentUser().then(u => {
-      if (u && !viaResetLink) goTo('/')
+      if (u && !viaResetLink) goTo(home)
       setUser(viaResetLink ? null : u)
     }, () => setUser(null))
     // 다른 탭에서 로그아웃했거나 로그인이 만료되면 로그인 화면으로 가요.
@@ -71,9 +75,11 @@ export default function App() {
         : user === null
           ? showLogin
             ? <AuthScreen resetToken={resetToken} initialMode={signup ? 'signup' : 'login'}
-                          onLogin={u => { setResetToken(undefined); goTo('/'); setUser(u) }} />
+                          onLogin={u => { setResetToken(undefined); goTo(home); setUser(u) }} />
             : <Suspense fallback={null}><Landing /></Suspense>
-          : <Workspace user={user} onLogout={toLogin} />}
+          : admin
+            ? <Suspense fallback={null}><Admin user={user} onLogout={toLogin} /></Suspense>
+            : <Workspace user={user} onLogout={toLogin} />}
     </ConfirmProvider>
   )
 }

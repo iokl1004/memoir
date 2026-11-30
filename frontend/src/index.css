@@ -533,3 +533,65 @@ html[data-motion="off"] .toast { animation: none; }
 /* 계정 창의 내보내기: 버튼 옆에 결과 */
 .export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
 .export__done { font-size: var(--t-small); color: var(--muted); }
+
+/* ---------------------------------------------------------------- admin (/admin): read-only totals */
+.admin { min-height: 100dvh; display: grid; grid-template-rows: var(--topbar) 1fr; }
+.admin > .topbar { grid-area: auto; }
+.admin__tag { margin-left: var(--s-1); padding: 2px var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: 500 var(--t-small)/1.4 var(--font-text); color: var(--muted); letter-spacing: 0; }
+.admin__main { width: min(100% - 2 * var(--s-5), 1040px); margin: 0 auto; padding: var(--s-6) 0 var(--s-7); display: grid; gap: var(--s-4); align-content: start; }
+.admin__title { display: flex; align-items: end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-2); }
+.admin__title h1 { font: var(--display-weight) 28px/1.2 var(--font-display); letter-spacing: var(--display-tracking); }
+.admin__error { color: var(--error); }
+.admin-card { padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--surface); }
+.admin-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-4); }
+.admin-card__head h2 { font: 500 var(--t-body)/1.4 var(--font-text); }
+.admin-card__sub { font-size: var(--t-small); color: var(--muted); line-height: 1.5; }
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
+.admin-tile { display: grid; gap: var(--s-1); align-content: start; width: 100%; height: 100%; text-align: left; color: var(--ink); font: inherit; }
+/* clickable totals open the member list: the border darkens on hover, a ring shows on keyboard focus */
+.admin-click { cursor: pointer; transition: border-color var(--m-out, 120ms) var(--ease); }
+.admin-click:hover { border-color: color-mix(in oklab, var(--ink) 32%, transparent); transition-duration: var(--m-in, 150ms); }
+.admin-click:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+button.admin-tile::after { content: "목록 보기 →"; margin-top: var(--s-2); font-size: var(--t-small); color: var(--muted); }
+.admin-tile__label { font-size: var(--t-small); color: var(--muted); }
+.admin-tile__value { font: 600 28px/1.15 var(--font-text); font-variant-numeric: tabular-nums; }
+
+/* 30-day signups: one series, thin columns from one baseline, tooltip on hover and focus */
+.admin-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); align-items: end; gap: 2px; height: 140px; border-bottom: 1px solid var(--line-strong); }
+.admin-bars li { position: relative; height: 100%; }
+.admin-bars button { width: 100%; height: 100%; display: flex; align-items: end; justify-content: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.admin-bars button:disabled { cursor: default; }
+.admin-bars span { width: min(100%, 16px); background: var(--accent); border-radius: 4px 4px 0 0; }
+.admin-bars li:is(:hover, :focus-within) span { background: color-mix(in oklab, var(--accent) 70%, var(--ink)); }
+.admin-bars button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 2px; }
+.admin-bars li::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; z-index: 1;
+  padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--ink); color: var(--bg);
+  font-size: var(--t-small); white-space: nowrap; pointer-events: none; opacity: 0;
+}
+.admin-bars li:first-child::after { left: 0; translate: 0 0; }
+.admin-bars li:last-child::after { left: auto; right: 0; translate: 0 0; }
+.admin-bars li:is(:hover, :focus-within)::after { opacity: 1; }
+.admin-bars__axis { display: flex; justify-content: space-between; margin-top: var(--s-2); font-size: var(--t-small); color: var(--muted); }
+.admin-table { margin-top: var(--s-4); font-size: var(--t-small); }
+.admin-table summary { cursor: pointer; color: var(--muted); }
+.admin-table table { margin-top: var(--s-2); border-collapse: collapse; }
+.admin-table :is(th, td) { padding: var(--s-1) var(--s-4) var(--s-1) 0; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+
+/* free-tier meters: the fill carries severity, the track is a lighter step of the same colour */
+.admin-meter { display: block; width: calc(100% + 2 * var(--s-3)); margin: 0 calc(-1 * var(--s-3)); padding: var(--s-3); border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; }
+.admin-meter + .admin-meter { margin-top: var(--s-1); }
+.admin-meter__head { display: flex; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-2); font-size: var(--t-small); }
+.admin-meter__value { color: var(--muted); font-variant-numeric: tabular-nums; }
+.admin-meter__track { --fill: var(--accent); display: block; height: 8px; border-radius: 4px; background: color-mix(in oklab, var(--fill) 22%, transparent); overflow: hidden; }
+.admin-meter__track[data-level="warn"] { --fill: #e8a23a; }
+.admin-meter__track[data-level="danger"] { --fill: var(--error); }
+.admin-meter__track span { display: block; height: 100%; min-width: 2px; background: var(--fill); border-radius: 4px; }
+/* member list window: wide table, scrolls sideways on a phone */
+.admin-list { width: min(100% - 2 * var(--s-5), 960px); max-height: calc(100dvh - 2 * var(--s-5)); overflow-y: auto; }
+.admin-list__scroll { margin-top: var(--s-4); overflow-x: auto; }
+.admin-list table { width: 100%; border-collapse: collapse; font-size: var(--t-small); }
+.admin-list :is(th, td) { padding: var(--s-2) var(--s-3) var(--s-2) 0; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-list th { color: var(--muted); font-weight: 500; }
+.admin-list .num { text-align: right; }
+@media (max-width: 767px) { .admin__title { flex-direction: column; align-items: start; } }
