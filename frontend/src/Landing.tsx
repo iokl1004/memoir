@@ -84,6 +84,16 @@ function DemoVideo() {
   /** 지금 기능 안에서 얼마나 지났는지(0~1). 고른 버튼 아래 막대가 차올라요. */
   const [progress, setProgress] = useState(0)
   const userPaused = useRef(false)
+  const frame = useRef<HTMLDivElement>(null)
+  /** 영상 틀(재생·멈춤 표시 포함)을 화면 가득. 끌 때는 Esc예요. 틀을 못 키우는 iPhone은 영상만 키워요. */
+  function fullscreen() {
+    const video = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+    if (!video || !frame.current) return
+    userPaused.current = false
+    void video.play().catch(() => undefined)
+    if (frame.current.requestFullscreen) void frame.current.requestFullscreen().catch(() => video.webkitEnterFullscreen?.())
+    else video.webkitEnterFullscreen?.()
+  }
 
   useEffect(() => {
     const video = ref.current
@@ -129,7 +139,7 @@ function DemoVideo() {
 
   return (
     <div className="lp-demo">
-      <div className="lp-demo__frame">
+      <div ref={frame} className="lp-demo__frame">
         <video ref={ref} onClick={toggle} title={playing ? '눌러서 멈추기' : '눌러서 재생'} className="lp-demo__video" src="/media/memoir-demo-231043c9.mp4" poster="/media/memoir-demo-231043c9.jpg"
                muted loop playsInline preload="none" width={1280} height={800}
                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={onTime}
@@ -146,14 +156,22 @@ function DemoVideo() {
         )}
         <p className="sr-only" aria-live="polite">{flash ? (flash.play ? '영상을 재생해요' : '영상을 멈췄어요') : ''}</p>
       </div>
-      <button type="button" className="lp-demo__toggle" onClick={toggle} aria-pressed={!playing}>
-        <span className="lp-demo__icon" aria-hidden="true">
-          {playing
-            ? <svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" /></svg>
-            : <svg viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z" fill="currentColor" /></svg>}
-        </span>
-        {playing ? '영상 멈추기' : '영상 재생'}
-      </button>
+      <div className="lp-demo__controls">
+        <button type="button" className="lp-demo__toggle" onClick={toggle} aria-pressed={!playing}>
+          <span className="lp-demo__icon" aria-hidden="true">
+            {playing
+              ? <svg viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z" fill="currentColor" /></svg>
+              : <svg viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z" fill="currentColor" /></svg>}
+          </span>
+          {playing ? '영상 멈추기' : '영상 재생'}
+        </button>
+        <button type="button" className="lp-demo__toggle" onClick={fullscreen}>
+          <span className="lp-demo__icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+          </span>
+          전체 화면
+        </button>
+      </div>
       <div className="lp-demo__chapters" role="group" aria-label="영상 속 기능으로 가기">
         {CHAPTERS.map((c, i) => (
           <button key={c.name} type="button" className="lp-chip" aria-pressed={i === chapter} onClick={() => jump(i)}>
@@ -235,6 +253,7 @@ export default function Landing() {
                 <a className="btn btn--primary" href={SIGNUP}>{MAIN_ACTION}<Arrow /></a>
                 <a className="btn btn--secondary lp-win-btn" href={DOWNLOAD_URL}><WindowsLogo />Windows용 다운로드</a>
               </div>
+              <p className="lp-try"><a className="link" href="/demo">가입 없이 예시 메모로 체험해 보기</a></p>
             </div>
             <div className="hero__window bg-topglow" data-moment="cursor-spotlight" role="img"
                  aria-label="memoir 화면: 왼쪽에 섹션, 가운데에 A회사 회의록 메모 목록, 오른쪽에 11월 29일 회의록이 열려 있어요">

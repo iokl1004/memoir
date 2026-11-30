@@ -326,6 +326,14 @@ html:not([data-motion="off"]) .list__new:hover { color: var(--ink); border-color
 .editor__content h1 { font-size: 1.6em; } .editor__content h2 { font-size: 1.35em; } .editor__content h3 { font-size: 1.15em; }
 .editor__content :is(ul, ol) { padding-left: 1.4em; }
 .editor__content ul { list-style: disc; } .editor__content ol { list-style: decimal; }
+/* 할 일 목록(TipTap TaskList): 동그란 글머리 대신 체크박스, 끝낸 일은 옅게 줄을 그어요 */
+.editor__content ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.editor__content ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: var(--s-2); }
+.editor__content ul[data-type="taskList"] > li > label { flex: none; display: inline-flex; height: 1.75em; align-items: center; }
+.editor__content ul[data-type="taskList"] > li > label input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.editor__content ul[data-type="taskList"] > li > div { flex: 1 1 auto; min-width: 0; }
+.editor__content li[data-checked="true"] > div { color: var(--muted); text-decoration: line-through; }
+.editor__content ul[data-type="taskList"] ul[data-type="taskList"] { margin-top: .3em; }
 .editor__content blockquote { padding-left: var(--s-3); border-left: 3px solid var(--line-strong); color: var(--muted); }
 .editor__content code { padding: .1em .3em; border-radius: 4px; background: color-mix(in oklab, var(--ink) 8%, transparent); font: .9em var(--font-mono); }
 .editor__content pre { padding: var(--s-3); border-radius: var(--r-sm); background: color-mix(in oklab, var(--ink) 6%, transparent); overflow-x: auto; }
@@ -510,3 +518,14 @@ html[data-motion="off"] :is(.drawer-backdrop, .select-actions, .sections[data-dr
 @keyframes toast-in { from { opacity: 0; translate: 0 8px; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 html[data-motion="off"] .toast { animation: none; }
+
+/* 단축키 안내 */
+.help-mark { font: 600 16px/1 var(--font-text); }
+.shortcuts { width: min(100% - 2 * var(--s-5), 520px); max-height: calc(100dvh - 2 * var(--s-5)); overflow-y: auto; }
+.shortcuts__group { margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.shortcuts__group dl { margin-top: var(--s-2); }
+.shortcuts__row { display: flex; justify-content: space-between; gap: var(--s-4); padding: 6px 0; font-size: var(--t-small); }
+.shortcuts__row dt { flex: none; white-space: nowrap; color: var(--muted); }
+.shortcuts__row dd { text-align: right; }
+.shortcuts kbd { display: inline-block; min-width: 1.8em; padding: 2px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px;
+  border-radius: 6px; background: var(--bg); color: var(--ink); font: 500 12px/1.4 var(--font-mono); text-align: center; }

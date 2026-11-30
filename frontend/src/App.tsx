@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { currentUser, type User } from './api'
 import AuthScreen from './AuthScreen'
 import ConfirmProvider from './ConfirmDialog'
+import { DEMO_USER } from './demo'
 import { isDesktopApp } from './DesktopDownload'
 import { store } from './store'
 import { supabase } from './supabase'
@@ -28,14 +29,17 @@ function takeResetToken(): string | undefined {
 
 export default function App() {
   const [resetToken, setResetToken] = useState(takeResetToken)
+  // 가입 없는 체험(/demo)은 로그인을 확인하지 않고 예시 메모로 바로 열어요.
+  const demo = window.location.pathname === '/demo'
   // undefined: 아직 확인 중, null: 로그인 안 됨
-  const [user, setUser] = useState<User | null | undefined>(undefined)
+  const [user, setUser] = useState<User | null | undefined>(demo ? DEMO_USER : undefined)
   // 로그인하지 않았으면 /에서는 소개 화면, 그 밖의 주소(/login)에서는 로그인 화면을 보여요.
   // PC 앱과 재설정 링크는 소개 없이 바로 로그인 화면이에요.
   const [showLogin, setShowLogin] = useState(() => window.location.pathname !== '/' || isDesktopApp || resetToken !== undefined)
   const signup = new URLSearchParams(window.location.search).get('mode') === 'signup'
 
   useEffect(() => {
+    if (demo) return
     // 재설정 링크로 왔으면 로그인돼 있어도 새 패스워드 화면부터 보여줘요. (처음 한 번만 확인해요)
     const viaResetLink = resetToken !== undefined
     currentUser().then(u => {

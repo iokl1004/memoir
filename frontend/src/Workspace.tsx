@@ -2,14 +2,18 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import AccountDialog from './AccountDialog'
 import { api, ApiError, type MemoFilter, type MemoSort, type MemoSummary, type Section, type User } from './api'
 import { useConfirm } from './confirm'
+import { isDemo } from './demo'
+import ExportButton from './ExportButton'
 import MemoList from './MemoList'
 import PaneResizer from './PaneResizer'
 import SearchBar from './SearchBar'
 import SectionNav from './SectionNav'
 import SectionOptions from './SectionOptions'
+import ShortcutHelp, { isHelpKey } from './ShortcutHelp'
 import { buildTree, subtreeIds, type SectionNode, type SectionSort } from './sectionTree'
 import { dateFmt, touchOnly, useMediaQuery } from './shared'
 import SortPicker from './SortPicker'
+import { josa, notify, onToast, type Toast } from './notify'
 import { onStore, resolve, store, useSyncStatus } from './store'
 import { joinMemoSort, MEMO_SORT_FIELDS, savedSectionSort, savedSort, splitMemoSort } from './sorting'
 import ThemeToggle from './ThemeToggle'
@@ -63,7 +67,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
   const [trashOpen, setTrashOpen] = useState(false)
   const [trash, setTrash] = useState<MemoSummary[]>([])
   /** 휴지통으로 옮긴 메모를 잠깐(3초) 알려주는 알림. 되돌리기를 누르면 되살려요. */
-  const [toast, setToast] = useState<{ text: string; ids: number[] } | null>(null)
+  const [toast, setToast] = useState<(Toast & { n: number }) | null>(null)
   /** 사용자가 직접 메모나 섹션을 골랐어요. 처음 화면을 자동으로 정하지 않아요. */
   const moved = useRef(false)
   /** 열린 편집기의 저장 함수 */
@@ -72,6 +76,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
   const narrow = useMediaQuery('(max-width: 1099px)')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const drawer = narrow && drawerOpen
 
   const tree = useMemo(() => buildTree(sections, sectionSort), [sections, sectionSort])
@@ -113,9 +118,11 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
 
   useEffect(() => { loadSections() }, [loadSections, rev])
   useEffect(() => { store.trash().then(setTrash, fail) }, [rev, fail])
+  // 새 알림은 앞 알림을 바로 바꾸고, 같은 글이어도 다시 3초(되돌리기가 있으면 5초) 보여요.
+  useEffect(() => onToast(t => setToast(prev => ({ ...t, n: (prev?.n ?? 0) + 1 }))), [])
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), 3000)
+    const timer = setTimeout(() => setToast(null), toast.undo ? 5000 : 3000)
     return () => clearTimeout(timer)
   }, [toast])
   // 들어오면 마지막으로 고친 메모를 그 섹션에서 열어요. 메모가 하나도 없으면 바로 새 메모를 써요.
@@ -136,6 +143,9 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         document.getElementById('search-q')?.focus()
+      } else if (isHelpKey(e)) {
+        e.preventDefault()
+        setHelpOpen(true)
       }
     }
     window.addEventListener('keydown', focusSearch)
@@ -214,7 +224,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
   async function restore(list: MemoSummary[]) {
     try {
       await store.restoreMemos(list.map(m => m.id))
-      setStatus(list.length === 1 ? `'${list[0].title}' 메모를 되살렸어요.` : `메모 ${list.length}개를 되살렸어요.`)
+      notify(list.length === 1 ? `'${list[0].title}' 메모를 되살렸어요.` : `메모 ${list.length}개를 되살렸어요.`)
     } catch (err) {
       fail(err)
     }
@@ -233,7 +243,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
     if (!ok) return
     try {
       await store.purgeMemos(list.map(m => m.id))
-      setStatus(one ? `'${list[0].title}' 메모를 완전히 지웠어요.` : '휴지통을 비웠어요.')
+      notify(one ? `'${list[0].title}' 메모를 완전히 지웠어요.` : '휴지통을 비웠어요.')
     } catch (err) {
       fail(err)
     }
@@ -243,7 +253,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
     try {
       await store.pinMemos(list.map(m => m.id), pinned)
       const what = list.length === 1 ? `'${list[0].title}'` : `메모 ${list.length}개`
-      setStatus(pinned ? `${what}을(를) 맨 위에 고정했어요.` : `${what}의 고정을 풀었어요.`)
+      notify(pinned ? `${what}${josa(what, '을')} 맨 위에 고정했어요.` : `${what}의 고정을 풀었어요.`)
       setChecked(new Set())
     } catch (err) {
       fail(err)
@@ -289,19 +299,24 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
 
   /** 메모들을 섹션으로 옮겨요. 이미 그 섹션에 있는 메모는 건너뛰어요. */
   async function moveMemosToSection(list: MemoSummary[], section: SectionNode) {
+    setDraggingMemos(null)
     const moving = list.filter(m => m.sectionId !== section.id)
     if (moving.length === 0) return
     const open = selection.kind === 'memo' && moving.some(m => m.id === resolve(selection.id))
     if (open && !(await confirmLeave())) return
     try {
       await store.moveMemos(moving.map(m => m.id), section.id)
+      // 되돌리기: 원래 섹션별로 묶어서 돌려놔요.
+      const back = new Map<number, number[]>()
+      for (const m of moving) back.set(m.sectionId, [...(back.get(m.sectionId) ?? []), m.id])
+      const undo = () => Promise.all([...back].map(([sid, ids]) => store.moveMemos(ids, sid)))
       if (open) {
         setDirty(false)
         setEditorKey(k => k + 1)
       }
-      setStatus(moving.length === 1
-        ? `'${moving[0].title}'을(를) '${section.path}'(으)로 옮겼어요.`
-        : `메모 ${moving.length}개를 '${section.path}'(으)로 옮겼어요.`)
+      notify(moving.length === 1
+        ? `'${moving[0].title}'${josa(moving[0].title, '을')} '${section.path}'${josa(section.path, '로')} 옮겼어요.`
+        : `메모 ${moving.length}개를 '${section.path}'${josa(section.path, '로')} 옮겼어요.`, undo)
       setChecked(new Set())
     } catch (err) {
       fail(err)
@@ -356,10 +371,8 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
       setSelection(next ? { kind: 'memo', id: next.id } : { kind: 'none' })
     }
     setChecked(new Set())
-    setToast({
-      text: list.length === 1 ? `'${list[0].title}' 메모를 휴지통으로 옮겼어요.` : `메모 ${list.length}개를 휴지통으로 옮겼어요.`,
-      ids: list.map(m => m.id),
-    })
+    notify(list.length === 1 ? `'${list[0].title}' 메모를 휴지통으로 옮겼어요.` : `메모 ${list.length}개를 휴지통으로 옮겼어요.`,
+      () => store.restoreMemos(list.map(m => m.id)))
   }
 
   /** 사용자 지정 순서에서 index번째 메모를 to번째 자리로 옮겨요. 화면을 먼저 바꾸고, 실패하면 다시 불러와요. */
@@ -371,7 +384,10 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
     setMemos(next)
     try {
       await store.moveMemo(moved.id, next[to - 1]?.id ?? null, next[to + 1]?.id ?? null)
-      setStatus(`'${moved.title}'을(를) ${to + 1}번째로 옮겼어요.`)
+      // 되돌리기: 옮기기 전 위·아래 메모 사이로
+      const after = memos[from - 1]?.id ?? null
+      const before = memos[from + 1]?.id ?? null
+      notify(`'${moved.title}'${josa(moved.title, '을')} ${to + 1}번째로 옮겼어요.`, () => store.moveMemo(moved.id, after, before))
     } catch (err) {
       fail(err)
       loadMemos(filter, sort, 0)
@@ -403,10 +419,25 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
               ? sync.pending > 0 ? `오프라인 · 보낼 변경 ${sync.pending}개` : '오프라인'
               : sync.pending > 0 ? `보내는 중 · ${sync.pending}개` : ''}
           </span>
+          {/* 키보드가 없는 터치 기기에서는 단축키 안내를 감춰요. */}
+          {!touchOnly && (
+            <button type="button" className="theme-toggle" onClick={() => setHelpOpen(true)}
+                    aria-label="단축키 보기" title="단축키 (?)">
+              <span aria-hidden="true" className="help-mark">?</span>
+            </button>
+          )}
           <ThemeToggle />
-          <span className="topbar__email">{user.email}</span>
-          <button type="button" className="textbtn" onClick={() => setAccountOpen(true)}>계정</button>
-          <button type="button" className="textbtn" onClick={logout}>로그아웃</button>
+          {isDemo(user) ? <>
+            {/* 체험: 바꾼 내용은 이 탭에만 있어요. 나가거나 가입하면 페이지를 새로 열어 깨끗하게 시작해요. */}
+            <span className="topbar__email" title="바꾼 내용은 이 탭에만 있고, 새로고침하면 처음 예시로 돌아가요.">체험 중 · 저장되지 않아요</span>
+            <ExportButton label="내보내기" />
+            <a className="textbtn" href="/">나가기</a>
+            <a className="btn btn--primary btn--sm" href="/login?mode=signup">무료로 가입하기</a>
+          </> : <>
+            <span className="topbar__email">{user.email}</span>
+            <button type="button" className="textbtn" onClick={() => setAccountOpen(true)}>계정</button>
+            <button type="button" className="textbtn" onClick={logout}>로그아웃</button>
+          </>}
         </div>
       </header>
 
@@ -618,15 +649,22 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
       </section>
       <div className="toast-region" role="status" aria-live="polite">
         {toast && (
-          <div className="toast">
+          <div key={toast.n} className="toast">
             <span>{toast.text}</span>
-            <button type="button" className="textbtn toast__undo"
-                    onClick={() => { const ids = toast.ids; setToast(null); store.restoreMemos(ids).catch(fail) }}>
-              되돌리기
-            </button>
+            {toast.undo && (
+              <button type="button" className="textbtn toast__undo"
+                      onClick={() => {
+                        const undo = toast.undo!
+                        setToast(null)
+                        undo().then(() => notify('되돌렸어요.'), fail)
+                      }}>
+                되돌리기
+              </button>
+            )}
           </div>
         )}
       </div>
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       {accountOpen && (
         <AccountDialog user={user} onClose={() => setAccountOpen(false)} onDeleted={onLogout} />
       )}

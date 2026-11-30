@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
 import { ApiError, type Memo } from './api'
 import { editorSrc, toEditorHtml, toStoredHtml } from './images'
+import { josa, notify } from './notify'
 import { onStore, resolve, store } from './store'
 
 const timeFmt = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
@@ -102,6 +104,12 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
       MemoImage.configure({
         resize: { enabled: true, directions: ['left', 'right', 'bottom-left', 'bottom-right'], minWidth: 80, alwaysPreserveAspectRatio: true },
       }),
+      // 할 일 목록: 줄 앞에 "[ ] "를 적거나 위 "할 일 목록" 버튼을 눌러요. 체크하면 완료로 남아요.
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+        a11y: { checkboxLabel: (node, checked) => `${node.textContent || '빈 할 일'} ${checked ? '끝냄' : '안 끝냄'}` },
+      }),
       Placeholder.configure({ placeholder: '여기에 메모를 적어요. 그림은 붙여넣거나 끌어다 놓으면 들어가요.' }),
     ],
     editorProps: {
@@ -195,7 +203,11 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
       // (제목을 비워 두면 서버는 '제목 없음'으로 저장하지만, 입력칸은 비운 그대로 둬요)
       setMemo(result)
       setSaved({ title, html })
-      if (!auto) setStatus(navigator.onLine ? '저장했어요.' : '이 기기에 저장했어요. 인터넷에 연결되면 서버에 보낼게요.')
+      if (!auto) {
+        const name = result.title ? `'${result.title}' 메모를` : '메모를'
+        notify(navigator.onLine ? `${name} 저장했어요.` : `${name} 이 기기에 저장했어요. 인터넷에 연결되면 서버에 보낼게요.`)
+        setStatus('')
+      }
       else setStatus(s => (s.startsWith('저장하지 못했어요') ? '' : s))
       onSaved(result)
       return true
@@ -237,6 +249,7 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
     try {
       await store.pinMemos([memo.id], !memo.pinned)
       setMemo({ ...memo, pinned: !memo.pinned })
+      notify(memo.pinned ? `'${memo.title}'의 고정을 풀었어요.` : `'${memo.title}'${josa(memo.title, '을')} 맨 위에 고정했어요.`)
     } catch (err) {
       onError(err)
     }
@@ -272,6 +285,11 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
             {memo.pinned ? '고정 풀기' : '맨 위에 고정'}
           </button>
         )}
+        {/* 누르는 동안 본문 커서를 잃지 않게 mousedown을 막아요. */}
+        <button type="button" className="textbtn" onMouseDown={e => e.preventDefault()}
+                onClick={() => editor?.chain().focus().toggleTaskList().run()}>
+          할 일 목록
+        </button>
         <label className="check editor__autosave">
           <input type="checkbox" checked={autosave}
                  onChange={e => { localStorage.setItem(AUTOSAVE_KEY, e.target.checked ? '1' : '0'); setAutosave(e.target.checked) }} />

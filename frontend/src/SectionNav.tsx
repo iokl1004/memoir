@@ -6,6 +6,7 @@ import { moveTargets, subtreeIds, visibleNodes, type SectionNode, type SectionSo
 import SortPicker from './SortPicker'
 import { SECTION_SORT_FIELDS } from './sorting'
 import { touchOnly } from './shared'
+import { josa, notify } from './notify'
 import { store } from './store'
 
 type Editing =
@@ -89,7 +90,16 @@ export default function SectionNav({ tree, sort, onSortChange, draggingMemos, on
 
   async function move(id: number, parentId: number | null, beforeId: number | null = null) {
     try {
+      const name = (sid: number | null) => tree.find(n => n.id === sid)?.name
+      const from = tree.find(n => n.id === id)?.parentId ?? null
+      const sameParent = from === parentId
+      // 되돌리기: 원래 부모 안, 원래 바로 아래 섹션 앞으로
+      const sibs = siblingsOf(from)
+      const oldBefore = sibs[sibs.findIndex(n => n.id === id) + 1]?.id ?? null
       await store.moveSection(id, parentId, beforeId)
+      notify(sameParent ? `'${name(id)}' 섹션의 순서를 바꿨어요.`
+        : parentId === null ? `'${name(id)}' 섹션을 맨 바깥으로 옮겼어요.`
+          : `'${name(id)}' 섹션을 '${name(parentId)}' 안으로 옮겼어요.`, () => store.moveSection(id, from, oldBefore))
       if (parentId !== null) setCollapsed(prev => { const n = new Set(prev); n.delete(parentId); return n })
       setEditing(null)
       setError('')
@@ -176,9 +186,11 @@ export default function SectionNav({ tree, sort, onSortChange, draggingMemos, on
     try {
       if (editing?.kind === 'add') {
         await store.createSection(trimmed, editing.parentId)
+        notify(`'${trimmed}' 섹션을 만들었어요.`)
         if (editing.parentId !== null) setCollapsed(prev => { const n = new Set(prev); n.delete(editing.parentId!); return n })
       } else if (editing?.kind === 'rename') {
         await store.renameSection(editing.id, trimmed)
+        notify(`섹션 이름을 '${trimmed}'${josa(trimmed, '로')} 바꿨어요.`)
       }
       setEditing(null)
       setError('')
@@ -202,6 +214,9 @@ export default function SectionNav({ tree, sort, onSortChange, draggingMemos, on
     if (!ok) return
     try {
       await store.deleteSection(section.id)
+      notify(section.totalCount > 0
+        ? `'${section.name}' 섹션을 지우고, 안의 메모 ${section.totalCount}개는 휴지통으로 옮겼어요.`
+        : `'${section.name}' 섹션을 지웠어요.`)
       onDeleted(section.id)
     } catch (err) {
       onError(err)

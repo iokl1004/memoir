@@ -48,7 +48,10 @@ export default function MemoList({ memos, sort, selectedId, sectionLabel, onOpen
     else onOpen(id)
   }
   const [dragIndex, setDragIndex] = useState<number | null>(null)
+  // 끌던 메모를 다른 섹션에 놓으면 목록에서 바로 빠져서 dragend가 오지 않아요. 목록이 바뀌면 끌기를 끝낸 것으로 봐요.
+  const [shown, setShown] = useState(memos)
   const [drop, setDrop] = useState<{ index: number; after: boolean } | null>(null)
+  if (shown !== memos) { setShown(memos); setDragIndex(null); setDrop(null) }
   const showUpdated = sort === 'UPDATED_DESC' || sort === 'UPDATED_ASC'
 
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -94,7 +97,7 @@ export default function MemoList({ memos, sort, selectedId, sectionLabel, onOpen
         <li
           key={m.id}
           draggable={!touchOnly}
-          data-dragging={dragIndex === i || (dragIndex !== null && checked.has(memos[dragIndex].id) && checked.has(m.id)) || undefined}
+          data-dragging={dragIndex === i || (dragIndex !== null && checked.has(memos[dragIndex]?.id) && checked.has(m.id)) || undefined}
           data-drop={drop?.index === i ? (drop.after ? 'after' : 'before') : undefined}
           onDragStart={e => {
             // 고른 메모를 끌면 고른 것 전부, 아니면 그 메모 하나를 옮겨요.

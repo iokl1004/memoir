@@ -5,6 +5,7 @@
 // - 탭 여러 개: IndexedDB를 함께 쓰고, 보내기는 Web Locks로 한 탭씩, 바뀌면 BroadcastChannel로 서로 알려요.
 import { useSyncExternalStore } from 'react'
 import { remote, type Memo, type MemoFilter, type MemoPage, type MemoSort, type MemoSummary, type Section, type User } from './api'
+import { DEMO_IMAGE, demoData, isDemo } from './demo'
 import { shrinkImage } from './images'
 import {
   ApiError, applyEffects, applyOp, cloneData, flushOp, listSections, replay, searchMemos, tempId, toMemo, trashMemos,
@@ -34,6 +35,8 @@ type Session = {
   lastPull: number
   retry?: ReturnType<typeof setTimeout>
   channel: BroadcastChannel | null
+  /** 가입 없는 체험(demo.ts): 메모리에서만 바꾸고 서버에 보내지 않아요. */
+  demo: boolean
   dispose: () => void
 }
 
@@ -197,6 +200,7 @@ function mutate(op: Op): Promise<void> {
     const me = need()
     const next = cloneData(me.view)
     applyOp(next, op, resolve)
+    if (me.demo) { me.view = next; changed(me); return }
     const last = me.outbox.at(-1)
     if (op.type === 'saveMemo' && last?.op.type === 'saveMemo' && resolve(last.op.id) === resolve(op.id) && !(await sending(me))) {
       // 자동 저장이 잦아서, 아직 보내지 않은 같은 메모 저장은 하나로 합쳐요. 기준(base)은 처음 것을 그대로 둬요.
@@ -339,9 +343,15 @@ function open(user: User): Promise<void> {
   const me: Session = {
     user, name, db: null, snapshot: empty(), view: empty(), outbox: [], idMap: new Map(), stamps: new Map(),
     memImages: new Map(), urls: new Map(), seq: 0, running: null, again: false, unreachable: false, lastPull: 0,
-    channel: null, dispose: () => undefined,
+    channel: null, demo: isDemo(user), dispose: () => undefined,
   }
   s = me
+  if (me.demo) {
+    me.snapshot = me.view = demoData()
+    me.dispose = () => { for (const url of me.urls.values()) URL.revokeObjectURL(url) }
+    // 예시 그림은 사이트의 파일을 이 탭에 받아 둬요. 못 받으면 빈 그림으로 남아요.
+    return (ready = fetch(DEMO_IMAGE.url).then(r => r.blob()).then(b => { me.memImages.set(DEMO_IMAGE.id, b) }, () => undefined))
+  }
   const online = () => { emitStatus(); void sync(me) }
   const visible = () => { if (document.visibilityState === 'visible' && Date.now() - me.lastPull > 30_000) void sync(me) }
   const timer = setInterval(visible, 300_000)
@@ -451,6 +461,8 @@ export const store = {
     }
     return mutate({ type: 'deleteMemos', ids, bases, at: now() })
   },
+  /** 휴지통에 없는 모든 메모(본문까지). 내보내기에 써요. */
+  allMemos: async (): Promise<Memo[]> => [...(await view()).d.memos.values()].filter(m => !m.deletedAt).map(toMemo),
   /** 휴지통: 최근에 넣은 것부터. 30일이 지나면 서버가 지워요. */
   trash: async (): Promise<MemoSummary[]> => trashMemos((await view()).d),
   restoreMemos: (ids: number[]) => mutate({ type: 'restoreMemos', ids }),
