@@ -38,7 +38,7 @@ export default function AccountDialog({ user, onClose, onDeleted }: {
       <div className="account__section">
         <h3 className="account__label">메모 내보내기</h3>
         <p className="account__note">모든 메모를 섹션별 폴더의 Markdown 파일로, 그림과 함께 zip 하나로 받아요. 휴지통의 메모는 빠져요.</p>
-        <div><ExportButton className="btn btn--secondary btn--sm" label="zip으로 받기" /></div>
+        <div className="export"><ExportButton className="btn btn--secondary btn--sm" label="zip으로 받기" inline /></div>
       </div>
       <DesktopDownload title="PC 앱" />
       <ChangePassword />

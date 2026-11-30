@@ -111,7 +111,7 @@ html:not([data-motion="off"]).lp-page .btn.lp-win-btn:hover { background: color-
 @media (prefers-reduced-motion: reduce) { .lp-reveal { opacity: 1; transform: none; transition: none; } }
 
 /* ---------------------------------------------------------------- 사용 영상 (#demo): 가운데 800px, 아래에 재생 버튼과 기능 버튼 */
-.lp-demo { width: min(100%, 800px); margin: 0 auto; display: grid; justify-items: center; }
+.lp-demo { width: min(100%, 800px); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .lp-demo__frame { width: 100%; border-radius: var(--r-lg); overflow: hidden;
   border: 1px solid var(--line-strong); background: #0f0f0f; box-shadow: 0 24px 64px -32px rgb(0 0 0 / .45); }
 .lp-demo__video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
@@ -122,11 +122,10 @@ html:not([data-motion="off"]).lp-page .btn.lp-win-btn:hover { background: color-
 .lp-demo__icon { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; }
 .lp-demo__icon svg { width: 12px; height: 12px; }
 html:not([data-motion="off"]) .lp-demo__toggle:hover .lp-demo__icon { background: color-mix(in oklab, var(--ink) 8%, transparent); }
-/* 기능 버튼: 옅은 판 위의 버튼 넷. 지금 기능은 떠오른 흰 칸이 되고, 아래 막대가 그 장면만큼 차올라요 */
-/* 버튼 일곱 개라 영상(800px)보다 넓을 수 있어서, 가운데를 맞춘 채 양옆으로 넘쳐요 */
-.lp-demo__chapters { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1); margin-top: var(--s-7);
-  justify-self: center; width: max-content; max-width: calc(100vw - 2 * var(--gut));
-  padding: var(--s-1); border-radius: 999px; background: color-mix(in oklab, var(--ink) 6%, var(--bg)); border: 1px solid var(--line); }
+/* 기능 버튼: 옅은 판 위의 버튼 열 개를 다섯 개씩 두 줄로. 지금 기능은 떠오른 흰 칸이 되고, 아래 막대가 그 장면만큼 차올라요 */
+.lp-demo__chapters { display: grid; grid-template-columns: repeat(5, auto); gap: var(--s-1); margin-top: var(--s-7);
+  justify-self: center; max-width: 100%;
+  padding: var(--s-1); border-radius: var(--r-lg); background: color-mix(in oklab, var(--ink) 6%, var(--bg)); border: 1px solid var(--line); }
 .lp-chip { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s-4);
   border: 0; border-radius: 999px; background: none; color: var(--muted); font: 500 15px/1 var(--font-text); letter-spacing: -0.01em; cursor: pointer;
   transition: background-color .25s var(--ease, ease), color .25s var(--ease, ease), box-shadow .25s var(--ease, ease); }
@@ -143,9 +142,9 @@ html:not([data-motion="off"]) .lp-chip:hover { color: var(--ink); }
   animation: lp-caption .45s cubic-bezier(.22,1,.36,1); }
 @keyframes lp-caption { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .lp-demo__caption { animation: none; } }
-@media (min-width: 640px) and (max-width: 1099px) {
-  .lp-demo__chapters { display: grid; grid-template-columns: repeat(4, auto); border-radius: var(--r-lg); }
-  .lp-chip { justify-content: center; border-radius: var(--r-md); }
+.lp-chip { justify-content: center; }
+@media (min-width: 640px) {
+  .lp-chip { border-radius: var(--r-md); }
 }
 @media (max-width: 639px) {
   .lp-demo { margin-top: var(--s-6); }

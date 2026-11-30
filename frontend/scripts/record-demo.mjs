@@ -9,11 +9,14 @@ import { execSync, spawn } from 'node:child_process'
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 const OUT = join(FRONTEND, '.record')
+// Chrome 프로필은 프로젝트 밖(임시 폴더)에 둬요. 안에 두면 Chrome이 쓰는 파일 때문에 개발 서버가 페이지를 새로 고쳐요.
+const PROFILE = join(tmpdir(), 'memoir-record-profile')
 const BASE = 'http://localhost:5174'
 const W = 1280, H = 800, PORT = 9341
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe'
@@ -30,9 +33,10 @@ const made = await createClient(env.API_URL, env.SECRET_KEY, { auth: { persistSe
 if (made.error) throw made.error
 
 rmSync(OUT, { recursive: true, force: true })
+rmSync(PROFILE, { recursive: true, force: true })
 mkdirSync(join(OUT, 'frames'), { recursive: true })
 const chrome = spawn(CHROME, [
-  '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(OUT, 'profile')}`, `--window-size=${W},${H}`,
+  '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, `--window-size=${W},${H}`,
   '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run', 'about:blank'], { stdio: 'ignore' })
 
 let list
@@ -126,8 +130,13 @@ await go(`${BASE}/`)
 await waitFor(`!!document.querySelector('.editor__title') && document.querySelector('.editor__title').value.length > 0`, 20000)
 await sleep(800)
 
-// 위쪽 막대의 테스트 계정 주소는 영상에서 일반 주소로 보여요
-await evaluate(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.nodeValue.includes(${JSON.stringify(cred.email)})) n.nodeValue = n.nodeValue.replace(${JSON.stringify(cred.email)}, 'me@memoir.example') })()`)
+// 테스트 계정 주소는 영상에서 일반 주소로 보여요. 나중에 열리는 창(계정)에 나와도 바로 바꿔요.
+await evaluate(`(() => {
+  const swap = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.nodeValue.includes(${JSON.stringify(cred.email)})) n.nodeValue = n.nodeValue.replace(${JSON.stringify(cred.email)}, 'me@memoir.example') }
+  swap(); new MutationObserver(swap).observe(document.body, { childList: true, subtree: true, characterData: true })
+})()`)
+// 내보내기로 받는 zip은 영상에 필요 없어서 받지 않아요(알림만 보여요).
+await send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined)
 
 // 가짜 마우스 커서 (헤드리스 화면에는 커서가 없어요)
 await evaluate(`(() => {
@@ -234,8 +243,23 @@ await enter()
 await type('로그인 화면 문구 확정', 60)
 await sleep(2000)
 
-// 2) 그림 넣기: 캡처한 그림을 붙여 넣으면 바로 들어가요
+// 2) 할 일 목록: 버튼(또는 줄 앞에 "[ ] ")으로 체크리스트를 만들고, 끝낸 일은 체크해요
+mark('todo')
+await enter(); await enter()
+await sleep(300)
+await click({ css: '.editor__bar button', text: '할 일 목록' })
+await sleep(400)
+await type('배포 공지 올리기', 60)
+await enter()
+await type('회고 일정 잡기', 60)
+await sleep(500)
+await click({ css: '.editor__content ul[data-type="taskList"] > li', text: '배포 공지', inner: 'input' })
+await sleep(1800)
+
+// 3) 그림 넣기: 캡처한 그림을 붙여 넣으면 바로 들어가요
 mark('image')
+await click({ css: '.editor__content ul[data-type="taskList"] > li', text: '회고 일정', inner: 'p' })
+await key('End', 'End', 35)
 await enter(); await enter()
 await sleep(400)
 await pasteChart()
@@ -246,7 +270,7 @@ await sleep(500)
 await dragBy({ css: '.editor__content [data-resize-handle="bottom-right"]' }, -170, -90)
 await sleep(2400)
 
-// 3) 메모 검색: Ctrl + K 로 어디서든 검색해요
+// 4) 메모 검색: Ctrl + K 로 어디서든 검색해요
 mark('search')
 await key('k', 'KeyK', 75, { modifiers: 2 })
 await sleep(500)
@@ -255,7 +279,7 @@ await sleep(1400)
 await click({ css: '.suggest__item', text: '배포 체크리스트' })
 await sleep(1600)
 
-// 4) 맨 위에 고정: 메모가 많은 회의록에서 아래쪽 메모를 우클릭해 고정하면 맨 위로 올라가요
+// 5) 맨 위에 고정: 메모가 많은 회의록에서 아래쪽 메모를 우클릭해 고정하면 맨 위로 올라가요
 mark('pin')
 await click({ css: '.section-item', text: '회의록' })
 await sleep(1500)
@@ -264,7 +288,7 @@ await sleep(700)
 await click({ css: '.ctx-menu__item', text: '맨 위에 고정' })
 await sleep(2400)
 
-// 5) 메모 옮기기: Ctrl + 클릭으로 여러 개 고르고 섹션으로 끌어다 놓아요
+// 6) 메모 옮기기: Ctrl + 클릭으로 여러 개 고르고 섹션으로 끌어다 놓아요
 mark('move')
 await click({ css: '.section-item', text: '미분류' })
 await sleep(1400)
@@ -277,7 +301,7 @@ await sleep(1200)
 await click({ css: '.section-item', text: '영어' })
 await sleep(2200)
 
-// 6) 섹션 만들기: 우클릭 메뉴의 + 하위 섹션
+// 7) 섹션 만들기: 우클릭 메뉴의 + 하위 섹션
 mark('section')
 await clickWith({ css: '.section-item', text: '공부' }, { button: 'right' })
 await sleep(700)
@@ -288,12 +312,18 @@ await sleep(300)
 await enter()
 await sleep(2000)
 
-// 7) 지우기와 휴지통: 메모는 3초 동안 되돌릴 수 있고, 섹션을 지우면 안의 메모는 휴지통으로 가요
+// 8) 지우기와 휴지통: 지운 바로 뒤에는 알림의 되돌리기로 살리고, 섹션을 지우면 안의 메모는 휴지통으로 가요
 mark('trash')
 await click({ css: '.section-item', text: '생활' })
 await sleep(1300)
 await click({ css: '.editor button', text: '휴지통으로' })
-await sleep(2400)
+await sleep(1200)
+await click({ css: '.toast__undo' })
+await sleep(1600)
+await click({ css: '.memo-item', text: '장 볼 것' })
+await sleep(900)
+await click({ css: '.editor button', text: '휴지통으로' })
+await sleep(1500)
 await clickWith({ css: '.section-item', text: '주간 보고' }, { button: 'right' })
 await sleep(700)
 await click({ css: '.ctx-menu__item', text: '섹션 지우기' })
@@ -303,7 +333,24 @@ await sleep(1500)
 await click({ css: '.section-item', text: '휴지통' })
 await sleep(1800)
 await click({ css: '.trash-item', text: '장 볼 것', inner: 'button' })
-await sleep(2400)
+await sleep(2000)
+
+// 9) 내보내기: 계정 창에서 모든 메모를 섹션 폴더의 Markdown과 그림으로 묶은 zip으로 받아요
+mark('export')
+await click({ css: '.topbar button', text: '계정' })
+await sleep(1200)
+await click({ css: '.account button', text: 'zip으로 받기' })
+await sleep(2200)
+await click({ css: '.account .collapse-btn' })
+await sleep(700)
+
+// 10) 단축키: ? 키를 누르면 단축키 안내가 열려요
+mark('keys')
+await evaluate(`document.activeElement?.blur()`)
+await key('?', 'Slash', 191, { text: '?', modifiers: 8 })
+await sleep(3200)
+await key('Escape', 'Escape', 27)
+await sleep(900)
 
 await send('Page.stopScreencast')
 await sleep(300)

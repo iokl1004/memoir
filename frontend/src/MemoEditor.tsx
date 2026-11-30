@@ -139,7 +139,7 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
   // 새 메모: 편집기가 정리한 빈 본문을 저장된 값으로 삼아요. 편집기의 onCreate에서 하면 화면이 붙기 전에 상태를 바꿀 수 있어서
   // (React 경고 "hasn't mounted yet": 로그인된 채로 열었는데 첫 화면이 새 메모일 때), 화면이 붙은 뒤에 해요.
   useEffect(() => {
-    if (memoId !== null || !editor) return
+    if (memoId !== null || !editor || editor.isDestroyed) return
     const empty = { title: '', html: editor.getHTML() }
     setSaved(empty)
     setDraft(empty)

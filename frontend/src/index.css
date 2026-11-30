@@ -529,3 +529,7 @@ html[data-motion="off"] .toast { animation: none; }
 .shortcuts__row dd { text-align: right; }
 .shortcuts kbd { display: inline-block; min-width: 1.8em; padding: 2px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px;
   border-radius: 6px; background: var(--bg); color: var(--ink); font: 500 12px/1.4 var(--font-mono); text-align: center; }
+
+/* 계정 창의 내보내기: 버튼 옆에 결과 */
+.export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.export__done { font-size: var(--t-small); color: var(--muted); }
