@@ -78,6 +78,77 @@ function MemberList({ query, onClose }: { query: ListQuery; onClose: () => void 
   )
 }
 
+/** 관리자 2단계 인증. 처음이면 인증 앱에 등록(QR)부터, 등록했으면 6자리 코드만 받아요. 끝나면 로그인이 aal2가 돼요. */
+function SecondStep({ onDone }: { onDone: () => void }) {
+  const [factorId, setFactorId] = useState<string>()
+  const [setup, setSetup] = useState<{ qr: string; secret: string }>()
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let stale = false
+    ;(async () => {
+      const { data, error } = await supabase.auth.mfa.listFactors()
+      if (error) throw error
+      const verified = data.totp[0]
+      if (stale) return
+      if (verified) { setFactorId(verified.id); return }
+      // 지난번에 QR만 보고 끝내지 않은 등록은 지우고 새로 만들어요.
+      for (const f of data.all.filter(f => f.factor_type === 'totp' && f.status === 'unverified')) await supabase.auth.mfa.unenroll({ factorId: f.id })
+      const enrolled = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'memoir' })
+      if (enrolled.error) throw enrolled.error
+      // 화면이 두 번 그려져 먼저 시작한 등록은 쓰지 않아요(남은 것은 다음에 들어올 때 지워요).
+      if (stale) return
+      setSetup({ qr: enrolled.data.totp.qr_code, secret: enrolled.data.totp.secret })
+      setFactorId(enrolled.data.id)
+    })().catch(() => { if (!stale) setError('인증 앱 정보를 불러오지 못했어요. 새로고침해 주세요.') })
+    return () => { stale = true }
+  }, [])
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const code = String(new FormData(e.currentTarget).get('code') ?? '').replace(/\s/g, '')
+    if (!/^\d{6}$/.test(code)) { setError('인증 앱에 보이는 숫자 6자리를 넣어 주세요.'); return }
+    if (!factorId) return
+    setBusy(true)
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code })
+    setBusy(false)
+    if (error) { setError('코드가 맞지 않아요. 인증 앱에 지금 보이는 숫자로 다시 넣어 주세요.'); return }
+    onDone()
+  }
+
+  return (
+    <section className="admin-mfa" aria-labelledby="mfa-title">
+      <h2 id="mfa-title">{setup ? '인증 앱 등록' : '인증 앱 코드 확인'}</h2>
+      <p className="auth__lead">
+        {setup
+          ? 'Google Authenticator 같은 인증 앱으로 QR 코드를 찍고, 앱에 뜬 숫자 6자리를 넣어 주세요. 한 번 등록하면 다음부터는 숫자만 넣어요.'
+          : '관리자 화면은 패스워드에 더해 인증 앱 코드로 한 번 더 확인해요. 앱에 보이는 숫자 6자리를 넣어 주세요.'}
+      </p>
+      {setup && (
+        <div className="admin-mfa__setup">
+          <img src={setup.qr} alt="인증 앱 등록용 QR 코드" width={176} height={176} />
+          <p className="field__hint">QR을 찍을 수 없으면 이 키를 직접 넣어요<code className="admin-mfa__secret">{setup.secret.match(/.{1,4}/g)!.join(' ')}</code></p>
+        </div>
+      )}
+      {factorId && (
+        <form className="form auth__form" onSubmit={submit} noValidate>
+          <div className="field field--full">
+            <label htmlFor="mfa-code">인증 앱 코드</label>
+            <input id="mfa-code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus
+                   aria-invalid={!!error} aria-describedby={error ? 'mfa-error' : undefined} />
+            {error && <p id="mfa-error" className="field__error">{error}</p>}
+          </div>
+          <div className="btn-row">
+            <button className="btn btn--primary auth__submit" type="submit" disabled={busy}>{setup ? '등록하고 열기' : '확인하고 열기'}</button>
+          </div>
+        </form>
+      )}
+      {!factorId && error && <p className="admin__error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 function Meter({ label, used, limit, onOpen }: { label: string; used: number; limit: number; onOpen: () => void }) {
   const share = used / limit
   return (
@@ -143,9 +214,12 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
   const [error, setError] = useState<string>()
   const [loadedAt, setLoadedAt] = useState<Date>()
   const [list, setList] = useState<ListQuery>()
+  const [needsCode, setNeedsCode] = useState(false)
 
   const load = useCallback(() => {
     supabase.rpc('admin_stats').then(({ data, error }) => {
+      setNeedsCode(error?.hint === 'aal2')
+      if (error?.hint === 'aal2') return
       if (error) { setError(error.code === '42501' ? '관리자만 볼 수 있어요.' : '숫자를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'); return }
       setError(undefined)
       setStats(data as Stats)
@@ -187,13 +261,14 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
             <h1>운영 현황</h1>
             <p className="admin-card__sub">메모 내용은 이 화면에 오지 않아요. 숫자 칸과 막대를 누르면 회원 목록이 보여요.</p>
           </div>
-          {stats && (
+          {stats && !needsCode && (
             <button type="button" className="btn btn--secondary btn--sm" onClick={load}
                     title={loadedAt && `${loadedAt.toLocaleTimeString('ko-KR')}에 불러옴`}>숫자 새로 불러오기</button>
           )}
         </div>
 
-        {error ? <p className="admin__error" role="alert">{error} <a className="textbtn" href="/">메모로 돌아가기</a></p>
+        {needsCode ? <SecondStep onDone={load} />
+          : error ? <p className="admin__error" role="alert">{error} <a className="textbtn" href="/">메모로 돌아가기</a></p>
           : !stats ? <p className="boot" role="status">불러오는 중</p>
           : <>
             <ul className="admin-tiles">
