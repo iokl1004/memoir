@@ -21,6 +21,7 @@ const body = (title: string, sectionId = 1) => ({ sectionId, title, contentHtml:
 function fakeServer(d: Data) {
   let next = 100
   const calls: string[] = []
+  const keys = new Map<number, number>()
   const remote: Remote = {
     createSection: async (name, parentId) => {
       if ([...d.sections.values()].some(s => s.parentId === parentId && s.name === name)) throw new ApiError(400, '같은 위치에 같은 이름의 섹션이 이미 있어요.')
@@ -30,12 +31,15 @@ function fakeServer(d: Data) {
     deleteSection: async x => { if (!d.sections.delete(x)) throw new ApiError(400, '섹션을 찾을 수 없어요.') },
     moveSection: async () => undefined,
     sections: async () => [...d.sections.values()],
-    saveMemo: async (x, b) => {
+    saveMemo: async (x, b, key) => {
       const sectionId = b.sectionId ?? 1
       if (!d.sections.has(sectionId)) throw new ApiError(400, '섹션을 찾을 수 없어요.')
-      calls.push(x === null ? `create ${b.title}` : `update ${x}`)
-      const row = memo(x ?? next++, b.title, { sectionId, contentHtml: b.contentHtml, content: b.content, updatedAt: `2026-11-27T00:00:0${next % 10}Z` })
+      // 서버처럼 같은 key의 새 메모는 다시 만들지 않고 그 메모를 고쳐요.
+      const known = key === undefined ? undefined : keys.get(key)
+      calls.push(x === null ? (known ? `update ${known} (같은 key)` : `create ${b.title}`) : `update ${x}`)
+      const row = memo(x ?? known ?? next++, b.title, { sectionId, contentHtml: b.contentHtml, content: b.content, updatedAt: `2026-11-27T00:00:0${next % 10}Z` })
       d.memos.set(row.id, row)
+      if (key !== undefined) keys.set(key, row.id)
       return row
     },
     memoStamps: async ids => new Map(ids.filter(x => d.memos.has(x)).map(x => [x, d.memos.get(x)!.updatedAt])),
@@ -175,6 +179,22 @@ describe('서버에 보내기', () => {
     expect(calls).toEqual(['create 회의록'])
     expect(map.get(10)).toBeGreaterThan(0)
     expect(notices[0]).toContain('새로 만들었어요')
+  })
+
+  it('응답을 못 받아 다시 보내도 새 메모·충돌 사본·되살린 메모는 하나씩만 생겨요', async () => {
+    const server = base()
+    server.memos.set(10, memo(10, '회의(다른 기기)', { updatedAt: T1 }))
+    server.memos.delete(11)
+    const { remote, d } = fakeServer(server)
+    const ops: Op[] = [
+      { type: 'saveMemo', id: -5, body: body('새 메모'), base: null, at: T1 },
+      { type: 'saveMemo', id: 10, body: body('회의(이 기기)'), base: { updatedAt: T0, title: '회의', html: '<p>회의</p>' }, at: T1 },
+      { type: 'saveMemo', id: 11, body: body('장보기 목록'), base: { updatedAt: T0, title: '장보기', html: '<p>장보기</p>' }, at: T1 },
+    ]
+    // 두 번째는 첫 번째 응답을 못 받은 기기가 다시 보내는 경우예요(번호 바꾸기 기록도 없어요).
+    for (let i = 0; i < 2; i++) for (const op of ops) await flushOp(op, remote, ctx().c)
+    const titles = [...d.memos.values()].map(m => m.title).sort()
+    expect(titles).toEqual(['새 메모', '장보기 목록', '회의(다른 기기)', '회의(이 기기) (충돌 사본)'])
   })
 
   it('섹션이 지워졌으면 미분류에 저장하고 알려요', async () => {

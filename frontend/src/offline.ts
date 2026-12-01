@@ -22,6 +22,17 @@ export type MemoBody = { sectionId: number; title: string; contentHtml: string; 
 /** 이 기기에서 만든 것은 서버 번호를 받기 전까지 음수 번호(임시)를 써요. 탭 여러 개가 겹치지 않게 무작위예요. */
 export const tempId = () => -Math.floor(Math.random() * 2 ** 52) - 1
 
+/**
+ * 같은 변경을 다시 보낼 때마다 같은 양수 번호(서버의 client_key). 임시 번호(음수)와 겹치지 않아요.
+ * 충돌 사본과 되살린 메모처럼 이미 있는 메모에서 새 메모를 만들 때 써요.
+ */
+export function opKey(op: { id: number; at: string }, kind: string): number {
+  // FNV-1a를 52비트로 잘라요(자바스크립트 숫자로 정확히 다룰 수 있는 크기).
+  let h = 0xcbf29ce484222325n
+  for (const ch of `${op.id}|${op.at}|${kind}`) h = BigInt.asUintN(64, (h ^ BigInt(ch.codePointAt(0)!)) * 0x100000001b3n)
+  return Number(h & (2n ** 52n - 1n)) + 1
+}
+
 export type Op =
   | { type: 'createSection'; id: number; name: string; parentId: number | null; at: string }
   | { type: 'renameSection'; id: number; name: string }
@@ -396,7 +407,7 @@ export async function flushOp(op: Op, remote: Remote, ctx: FlushContext): Promis
         }
         const stamp = (await remote.memoStamps([id])).get(id)
         if (stamp === undefined) {
-          const row = await save(null)
+          const row = await save(null, body, opKey(op, 'revive'))
           ctx.map(id, row.id)
           ctx.replaced(id, row)
           ctx.notice(`'${row.title}' 메모는 다른 기기에서 지워져서, 이 기기에서 고친 내용으로 새로 만들었어요.`)
@@ -406,7 +417,7 @@ export async function flushOp(op: Op, remote: Remote, ctx: FlushContext): Promis
           const server = await remote.memo(id)
           const baseHtml = op.base.html === null ? null : resolveImages(op.base.html, r)
           if (server && (server.title !== op.base.title || server.contentHtml !== baseHtml)) {
-            const copy = await save(null, { ...body, title: copyTitle(body.title) })
+            const copy = await save(null, { ...body, title: copyTitle(body.title) }, opKey(op, 'copy'))
             ctx.replaced(id, copy)
             ctx.notice(`'${server.title}' 메모를 다른 기기에서도 고쳐서, 이 기기에서 고친 내용은 '${copy.title}'(으)로 따로 저장했어요.`)
             return [{ put: server }, ...done(copy)]
