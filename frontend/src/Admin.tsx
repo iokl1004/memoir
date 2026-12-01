@@ -358,6 +358,12 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
     })
   }, [])
   useEffect(load, [load])
+  // 오래 숨겨 둔 탭은 웹소켓이 조용히 끊길 수 있어서, 탭으로 돌아오면 숫자와 문의를 한 번 다시 받아요.
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [load])
 
   // 실시간: 비공개 채널 admin의 "바뀌었어요" 신호(웹소켓)를 받으면 숫자를 다시 받아요. 신호에는 내용이 없어요.
   // 몰려오는 신호는 1.5초 모아서 한 번만 불러요. 끊겼다 다시 이어지면 그 사이 놓친 것까지 한 번 불러요.

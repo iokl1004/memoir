@@ -30,22 +30,32 @@ export function useMyInquiries(userId: string | undefined) {
     if (!userId) return
     let known = 0
     void refresh().then(r => { known = lastAdminId(r) })
+    const check = () => {
+      void refresh().then(r => {
+        const last = lastAdminId(r)
+        if (last > known && last > seenId()) notify('운영자가 문의에 답장했어요. 위쪽의 "문의"에서 볼 수 있어요.')
+        known = last
+      })
+    }
+    // 오래 숨겨 둔 탭은 웹소켓이 조용히 끊길 수 있어서, 탭으로 돌아오면 한 번 다시 읽어요.
+    const back = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', back)
     // 같은 이름의 채널은 하나만 있어요. 화면이 거둬진 뒤에 만들지 않게, 만들기 직전에 확인해요.
     let stale = false
+    let joined = false
     let channel: ReturnType<typeof supabase.channel> | undefined
     void supabase.realtime.setAuth().then(() => {
       if (stale) return
       channel = supabase.channel(`inquiry:${userId}`, { config: { private: true } })
-        .on('broadcast', { event: 'changed' }, () => {
-          void refresh().then(r => {
-            const last = lastAdminId(r)
-            if (last > known && last > seenId()) notify('운영자가 문의에 답장했어요. 위쪽의 "문의"에서 볼 수 있어요.')
-            known = last
-          })
-        })
-        .subscribe()
+        .on('broadcast', { event: 'changed' }, check)
+        // 끊겼다 다시 이어지면 그 사이 온 답장도 받아요.
+        .subscribe(status => { if (status === 'SUBSCRIBED') { if (joined) check(); joined = true } })
     })
-    return () => { stale = true; if (channel) void supabase.removeChannel(channel) }
+    return () => {
+      stale = true
+      document.removeEventListener('visibilitychange', back)
+      if (channel) void supabase.removeChannel(channel)
+    }
   }, [userId, refresh])
 
   const markSeen = useCallback(() => {
