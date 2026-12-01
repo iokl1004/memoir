@@ -4,8 +4,14 @@ import StarterKit from '@tiptap/starter-kit'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { api, ApiError } from './api'
 import { MemoImage, textToHtml } from './memoSchema'
-import { SUPABASE_URL } from './supabase'
+import { supabase, SUPABASE_URL } from './supabase'
 import ThemeToggle from './ThemeToggle'
+
+/** 서버 트리거(share_topic)와 같은 채널 이름 */
+async function channelName(key: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
+  return `share:${[...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')}`
+}
 
 const timeFmt = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -53,18 +59,44 @@ export default function SharedMemo() {
     return () => window.removeEventListener('hashchange', reopen)
   }, [])
 
+  // 주인이 메모를 고치거나 링크를 끄면 웹소켓 신호(공개 채널 share:<열쇠의 SHA-256>, 내용 없음)를 받아 바로 다시 읽어요.
+  // 웹소켓이 조용히 끊길 수 있어서, 다시 이어지거나 탭으로 돌아올 때도 다시 읽어요.
   useEffect(() => {
     if (!link || !editor) return
     let stale = false
-    api.sharedMemo(link.id, link.key).then(m => {
-      if (stale) return
+    let shown = ''
+    const load = () => api.sharedMemo(link.id, link.key).then(m => {
+      if (stale || shown === m.updatedAt) return
+      shown = m.updatedAt
       const html = (m.html ?? textToHtml(m.content))
         .replace(/src="\/img\/(-?\d+)"/g, (_, id: string) => `src="${m.images[id] ? SUPABASE_URL + m.images[id] : ''}"`)
       editor.commands.setContent(html)
       setMemo({ title: m.title, updatedAt: m.updatedAt })
+      setError('')
       document.title = `${m.title} · memoir`
-    }, e => { if (!stale) setError(e instanceof ApiError ? e.message : '메모를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.') })
-    return () => { stale = true }
+    }, e => {
+      if (stale) return
+      shown = ''
+      setMemo(undefined)
+      setError(e instanceof ApiError ? e.message : '메모를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+    })
+    void load()
+    const back = () => { if (document.visibilityState === 'visible') void load() }
+    document.addEventListener('visibilitychange', back)
+    let joined = false
+    let channel: ReturnType<typeof supabase.channel> | undefined
+    void channelName(link.key).then(name => {
+      // 화면이 거둬진 뒤에 채널을 만들지 않게 만들기 직전에 확인해요(개발 모드는 화면을 두 번 그려요).
+      if (stale) return
+      channel = supabase.channel(name)
+        .on('broadcast', { event: 'changed' }, () => void load())
+        .subscribe(status => { if (status === 'SUBSCRIBED') { if (joined) void load(); joined = true } })
+    })
+    return () => {
+      stale = true
+      document.removeEventListener('visibilitychange', back)
+      if (channel) void supabase.removeChannel(channel)
+    }
   }, [link, editor])
 
   return (

@@ -34,8 +34,20 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      # 러너의 Docker로 Supabase(DB, Auth, Storage, Edge Functions)를 띄우고 마이그레이션을 적용해요.
-      - run: npx --yes supabase@3.2.0 start -x studio,imgproxy,vector,logflare,realtime,supavisor
+      # 함수용 로컬 값(supabase/functions/.env는 gitignore라 여기서 만들어요). 모두 시험용 값이에요.
+      # 메일은 로컬 메일 확인 서버(Mailpit, 54325)로 보내요. Deno가 Docker 안 이름을 못 찾아서 러너의 docker0 주소를 써요.
+      - name: 함수용 로컬 값
+        run: |
+          {
+            echo "TURNSTILE_SECRET=1x0000000000000000000000000000000AA"
+            echo "SMTP_HOST=$(ip -4 -o addr show docker0 | awk '{print $4}' | cut -d/ -f1)"
+            echo "SMTP_PORT=54325"
+            echo "MAIL_FROM=memoir <no-reply@memoir.test>"
+            echo "ADMIN_EMAIL=admin@memoir.test"
+            echo "SITE_URL=http://localhost:5174"
+          } > supabase/functions/.env
+      # 러너의 Docker로 Supabase(DB, Auth, Storage, Realtime, Edge Functions, Mailpit)를 띄우고 마이그레이션을 적용해요.
+      - run: npx --yes supabase@3.2.0 start -x studio,imgproxy,vector,logflare,supavisor
       - run: npm ci
         working-directory: frontend
       - run: npm run test:db

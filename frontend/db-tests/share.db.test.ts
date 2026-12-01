@@ -72,3 +72,31 @@ describe('읽기 전용 공유 링크', () => {
     expect(await ok(admin.from('memo_shares').select('memo_id').eq('memo_id', memo.id))).toHaveLength(1)
   })
 })
+
+describe('공유 링크 실시간', () => {
+  it('주인이 고치거나 링크를 끄면, 링크를 보는 화면이 열쇠로 만든 공개 채널에서 신호를 받는다', async () => {
+    const me = await newUser()
+    const memo = await ok<Memo>(me.db.rpc('save_memo', { p_id: null, p_section_id: null, p_title: '공지', p_html: null, p_text: '' }))
+    const { key } = await ok<{ key: string }>(me.db.from('memo_shares').insert({ memo_id: memo.id }).select('key').single())
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))]
+      .map(b => b.toString(16).padStart(2, '0')).join('')
+
+    let got = 0
+    const viewer = anon()
+    const ch = viewer.channel(`share:${hash}`).on('broadcast', { event: 'changed' }, () => { got++ })
+    expect(await new Promise(resolve => ch.subscribe(st => { if (st !== 'CLOSED') resolve(st) }))).toBe('SUBSCRIBED')
+    const until = async (n: number) => { for (let i = 0; i < 50 && got < n; i++) await new Promise(r => setTimeout(r, 100)) }
+    // 들어간 직후 잠깐은 DB에서 보낸 신호를 못 받을 수 있어요(실제 화면은 링크를 연 뒤 한참 있다가 고쳐요).
+    await new Promise(r => setTimeout(r, 1500))
+
+    await ok(me.db.rpc('save_memo', { p_id: memo.id, p_section_id: null, p_title: '공지(고침)', p_html: null, p_text: '' }))
+    await until(1)
+    expect(got).toBeGreaterThanOrEqual(1)
+
+    const before = got
+    await ok(me.db.from('memo_shares').delete().eq('memo_id', memo.id))
+    await until(before + 1)
+    expect(got).toBeGreaterThan(before)
+    await viewer.removeAllChannels()
+  }, 20_000)
+})

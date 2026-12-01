@@ -12,7 +12,6 @@
     "test:db": "vitest run db-tests"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.8.1",
     "@supabase/supabase-js": "^2.119.1",
     "@tiptap/extension-image": "^3.34.0",
     "@tiptap/extension-list": "^3.34.0",

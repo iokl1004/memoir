@@ -7,8 +7,6 @@ import { useConfirm } from './confirm'
 import { isDemo } from './demo'
 import ExportButton from './ExportButton'
 import MemoList from './MemoList'
-import { SemanticSearch } from './SemanticPanel'
-import { indexMemos, resetSemanticIndex } from './semantic'
 import PaneResizer from './PaneResizer'
 import SearchBar from './SearchBar'
 import SectionNav from './SectionNav'
@@ -117,15 +115,12 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
     return () => store.close()
   }, [user])
   useEffect(() => onStore('change', () => setRev(r => r + 1)), [])
-  // 의미 검색을 켠 기기면 바뀐 메모의 임베딩을 뒤에서 다시 만들어요(메모가 바뀌고 3초 뒤). 체험에는 서버가 없어서 안 해요.
+  // shortcut: 2026-12-01에 뺀 의미 검색이 이 기기에 남긴 설정과 모델 파일(약 120MB)을 지워요. 몇 달 뒤 지워도 돼요.
   useEffect(() => {
-    if (isDemo(user)) return
-    resetSemanticIndex()
-    void indexMemos()
-    let timer = 0
-    const off = onStore('change', () => { clearTimeout(timer); timer = window.setTimeout(() => void indexMemos(), 3000) })
-    return () => { off(); clearTimeout(timer) }
-  }, [user])
+    if (localStorage.getItem('memoir-semantic') === null) return
+    localStorage.removeItem('memoir-semantic')
+    void globalThis.caches?.delete('transformers-cache').catch(() => undefined)
+  }, [])
   useEffect(() => onStore('notice', setStatus), [])
   useEffect(() => onStore('auth', expired), [expired])
   // 보낼 때 사본으로 저장했거나 새로 살린 메모로 고른 메모를 바꿔요. 편집기는 쓰던 내용 그대로예요.
@@ -606,9 +601,6 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
             메모 더 보기
           </button>
         )}
-        {loaded && filter.q && !isDemo(user) && (
-          <SemanticSearch q={filter.q} exclude={memos.map(m => m.id)} onOpen={openFromSearch} />
-        )}
         {loaded && (
           <button type="button" className="list__new" onClick={() => select({ kind: 'new' })}>
             <span aria-hidden="true">+</span><span className="sr-only">새 메모 쓰기</span>
@@ -658,7 +650,6 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
           <Suspense fallback={<p className="pane__loading" role="status">편집기를 불러오는 중</p>}>
           <MemoEditor
             canShare={!isDemo(user)}
-            onOpenMemo={openFromSearch}
             key={editorKey}
             memoId={selection.kind === 'memo' ? selection.id : null}
             initialSectionId={filter.sectionId ?? defaultSection?.id}
