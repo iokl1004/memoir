@@ -142,8 +142,8 @@ export const remote: Remote & {
     db<void>(supabase.rpc('move_section', { p_id: id, p_parent_id: parentId, p_before_id: beforeId })).then(() => undefined),
   sections: () =>
     db<DbSection[]>(supabase.from('sections').select('id, parent_id, name, is_default, position, created_at')).then(rows => rows.map(toSection)),
-  saveMemo: (id, m) => db<DbMemo>(supabase.rpc('save_memo', {
-    p_id: id, p_section_id: m.sectionId, p_title: m.title, p_html: m.contentHtml, p_text: m.content,
+  saveMemo: (id, m, key) => db<DbMemo>(supabase.rpc('save_memo', {
+    p_id: id, p_section_id: m.sectionId, p_title: m.title, p_html: m.contentHtml, p_text: m.content, p_client_key: key ?? null,
   })).then(toRow),
   memoStamps: async ids => {
     const rows = (await Promise.all(chunks(ids).map(part =>

@@ -11,6 +11,7 @@ Deno.serve(async req => {
   const { password } = await req.json().catch(() => ({})) as { password?: unknown }
   if (typeof password !== 'string' || !password) return fail(400, '패스워드를 입력해 주세요.')
   const { data: matches, error } = await admin.rpc('check_password', { p_user: user.id, p_password: password })
+  if (error?.message.includes('too_many_attempts')) return fail(429, '패스워드를 여러 번 틀렸어요. 15분 뒤에 다시 시도해 주세요.')
   if (error) return fail(500, '패스워드를 확인하지 못했어요.')
   if (!matches) return fail(400, '패스워드가 올바르지 않아요.')
 

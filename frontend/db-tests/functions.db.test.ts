@@ -84,6 +84,18 @@ describe('계정', () => {
     expect(login.error).toBeNull()
   })
 
+  it('계정 삭제의 패스워드는 15분에 5번까지만 틀릴 수 있다', async () => {
+    const me = await newUser()
+    const attempt = (password: string) => me.db.functions.invoke('delete-account', { body: { password } })
+    for (let i = 0; i < 5; i++) expect((await errorOf(await attempt('nope-nope-1'))).status).toBe(400)
+    // 여섯 번째부터는 맞는 패스워드도 막혀요.
+    expect(await errorOf(await attempt(PASSWORD))).toEqual({ status: 429, message: '패스워드를 여러 번 틀렸어요. 15분 뒤에 다시 시도해 주세요.' })
+    expect((await admin.auth.admin.getUserById(me.id)).data.user).not.toBeNull()
+    // 다른 사람의 기록과는 따로 세요.
+    const other = await newUser()
+    expect((await other.db.functions.invoke('delete-account', { body: { password: PASSWORD } })).error).toBeNull()
+  })
+
   it('계정을 지우면 메모와 그림 파일까지 지워진다', async () => {
     const me = await newUser()
     await upload(me.db, png(500))

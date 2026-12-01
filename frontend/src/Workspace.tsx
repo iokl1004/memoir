@@ -435,6 +435,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
             <a className="btn btn--primary btn--sm" href="/login?mode=signup">무료로 가입하기</a>
           </> : <>
             <span className="topbar__email">{user.email}</span>
+            <a className="textbtn" href="/about">소개</a>
             <button type="button" className="textbtn" onClick={() => setAccountOpen(true)}>계정</button>
             <button type="button" className="textbtn" onClick={logout}>로그아웃</button>
           </>}

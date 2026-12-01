@@ -197,8 +197,12 @@ function Arrow() {
   )
 }
 
-/** 로그인하지 않은 사람이 웹에서 처음 보는 소개 화면. 로그인과 가입은 /login에서 해요. */
-export default function Landing() {
+/**
+ * 소개 화면. 로그인하지 않은 사람은 /에서, 로그인한 사람은 /about에서 봐요.
+ * 로그인했으면 가입 버튼 대신 "메모로 가기"를 보여요. 로그인과 가입은 /login에서 해요.
+ */
+export default function Landing({ signedIn = false }: { signedIn?: boolean }) {
+  const action = signedIn ? { href: '/', label: '메모로 가기' } : { href: SIGNUP, label: MAIN_ACTION }
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -235,9 +239,9 @@ export default function Landing() {
           </nav>
           <div className="nav__actions">
             <ThemeToggle />
-            <a className="nav__link" href="/login">로그인</a>
+            {!signedIn && <a className="nav__link" href="/login">로그인</a>}
             <a className="nav__link lp-win" href={DOWNLOAD_URL} aria-label="Windows용 PC 앱 다운로드"><WindowsLogo />다운로드</a>
-            <a className="btn btn--primary" href={SIGNUP}>{MAIN_ACTION}</a>
+            <a className="btn btn--primary" href={action.href}>{action.label}</a>
           </div>
           <button className="nav__toggle" type="button" aria-expanded="false" aria-label="메뉴">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
@@ -253,7 +257,7 @@ export default function Landing() {
               <h1 id="hero-h">섹션별로 나눠 쓰고 다시 찾는 메모 앱</h1>
               <p className="hero__lead">회사, 공부, 생활처럼 섹션을 나눠 메모를 쓰고, 키워드와 작성일로 다시 찾아요. 가입은 무료이고 이메일 하나면 돼요.</p>
               <div className="btn-row">
-                <a className="btn btn--primary" href={SIGNUP}>{MAIN_ACTION}<Arrow /></a>
+                <a className="btn btn--primary" href={action.href}>{action.label}<Arrow /></a>
                 <a className="btn btn--secondary lp-win-btn" href={DOWNLOAD_URL}><WindowsLogo />Windows용 다운로드</a>
               </div>
               <p className="lp-try"><a className="link" href="/demo">가입 없이 예시 메모로 체험해 보기</a></p>
@@ -428,7 +432,7 @@ export default function Landing() {
               <h2 id="close-h">memoir 계정은 이메일 하나로 만들어요</h2>
               <p>가입하면 바로 첫 섹션과 메모를 쓸 수 있어요.</p>
             </div>
-            <a className="btn btn--primary btn--xl btn--wide" href={SIGNUP}>{MAIN_ACTION}<Arrow /></a>
+            <a className="btn btn--primary btn--xl btn--wide" href={action.href}>{action.label}<Arrow /></a>
           </div>
           <div className="closing__links">
             <div className="grid">
@@ -437,7 +441,7 @@ export default function Landing() {
                 <p className="footer__lede">섹션별 메모와 검색</p>
               </div>
               <div className="span-2 footer__col"><h3>둘러보기</h3><ul><li><a href="#features">기능</a></li><li><a href="#offline">오프라인</a></li><li><a href="#faq">질문</a></li></ul></div>
-              <div className="span-2 footer__col"><h3>계정</h3><ul><li><a href="/login">로그인</a></li></ul></div>
+              <div className="span-2 footer__col"><h3>계정</h3><ul><li>{signedIn ? <a href="/">메모로 가기</a> : <a href="/login">로그인</a>}</li></ul></div>
               <div className="span-2 footer__col"><h3>PC 앱</h3><ul><li><a href={DOWNLOAD_URL}>Windows 설치 파일</a></li></ul></div>
               <div className="span-2 footer__col"><h3>소스 코드</h3><ul><li><a href="https://github.com/iokl1004/memoir">GitHub 저장소</a></li></ul></div>
             </div>

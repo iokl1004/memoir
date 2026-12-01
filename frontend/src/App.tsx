@@ -34,7 +34,9 @@ export default function App() {
   // 가입 없는 체험(/demo)은 로그인을 확인하지 않고 예시 메모로 바로 열어요.
   const demo = window.location.pathname === '/demo'
   const admin = window.location.pathname === '/admin'
-  const home = admin ? '/admin' : '/'
+  // 소개 화면(/about)은 로그인했어도 볼 수 있어요.
+  const about = window.location.pathname === '/about'
+  const home = admin ? '/admin' : about ? '/about' : '/'
   // undefined: 아직 확인 중, null: 로그인 안 됨
   const [user, setUser] = useState<User | null | undefined>(demo ? DEMO_USER : undefined)
   // 로그인하지 않았으면 /에서는 소개 화면, 그 밖의 주소(/login)에서는 로그인 화면을 보여요.
@@ -72,6 +74,8 @@ export default function App() {
     <ConfirmProvider>
       {user === undefined
         ? <p className="boot" role="status">불러오는 중</p>
+        : about
+          ? <Suspense fallback={null}><Landing signedIn={user !== null} /></Suspense>
         : user === null
           ? showLogin
             ? <AuthScreen resetToken={resetToken} initialMode={signup ? 'signup' : 'login'}

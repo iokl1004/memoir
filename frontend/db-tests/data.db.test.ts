@@ -156,3 +156,24 @@ describe('메모', () => {
     expect((await ok<Page>(db.rpc('search_memos', { p_section_id: s.id }))).total).toBe(2)
   })
 })
+
+describe('새 메모 다시 보내기', () => {
+  it('같은 임시 번호로 두 번 보내면 메모는 하나이고, 나중 내용으로 바뀐다', async () => {
+    const { db } = await newUser()
+    const other = await newUser()
+    const key = -123456789
+    const send = (c: typeof db, title: string) =>
+      ok<{ id: number; title: string }>(c.rpc('save_memo', { p_id: null, p_section_id: null, p_title: title, p_html: null, p_text: '', p_client_key: key }))
+    const first = await send(db, '처음')
+    const again = await send(db, '다시')
+    expect(again.id).toBe(first.id)
+    expect(again.title).toBe('다시')
+    expect(await ok<unknown[]>(db.from('memos').select('id'))).toHaveLength(1)
+    // 다른 사람이 같은 번호를 써도 그 사람 메모가 따로 생겨요.
+    expect((await send(other.db, '남의 것')).id).not.toBe(first.id)
+    // 번호 없이 보내면 예전처럼 매번 새 메모예요.
+    await ok(db.rpc('save_memo', { p_id: null, p_section_id: null, p_title: 'a', p_html: null, p_text: '' }))
+    await ok(db.rpc('save_memo', { p_id: null, p_section_id: null, p_title: 'a', p_html: null, p_text: '' }))
+    expect(await ok<unknown[]>(db.from('memos').select('id'))).toHaveLength(3)
+  })
+})

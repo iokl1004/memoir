@@ -269,7 +269,8 @@ export type Remote = {
   moveSection(id: number, parentId: number | null, beforeId: number | null): Promise<void>
   sections(): Promise<SectionRow[]>
   /** sectionId가 null이면 서버가 미분류에 넣어요. id가 null이면 새로 만들어요. */
-  saveMemo(id: number | null, body: Omit<MemoBody, 'sectionId'> & { sectionId: number | null }): Promise<MemoRow>
+  /** key: 새 메모(id null)의 임시 번호. 같은 번호로 다시 보내면 서버가 새로 만들지 않고 그 메모를 고쳐요. */
+  saveMemo(id: number | null, body: Omit<MemoBody, 'sectionId'> & { sectionId: number | null }, key?: number): Promise<MemoRow>
   /** 메모마다 서버의 수정 시각. 지워진 메모는 빠져요. */
   memoStamps(ids: number[]): Promise<Map<number, string>>
   memo(id: number): Promise<MemoRow | null>
@@ -375,20 +376,21 @@ export async function flushOp(op: Op, remote: Remote, ctx: FlushContext): Promis
         contentHtml: resolveImages(op.body.contentHtml, r),
       }
       // 섹션이 그 사이 지워졌으면 미분류에 넣어서라도 쓴 내용을 지켜요.
-      const save = async (id: number | null, b = body): Promise<MemoRow> => {
+      const save = async (id: number | null, b = body, key?: number): Promise<MemoRow> => {
         try {
-          return await remote.saveMemo(id, b)
+          return await remote.saveMemo(id, b, key)
         } catch (e) {
           if (!isRejected(e, NO_SECTION) || b.sectionId === null) throw e
           ctx.notice(`'${memoTitle(b.title)}' 메모의 섹션이 지워져서 미분류에 넣었어요.`)
-          return remote.saveMemo(id, { ...b, sectionId: null })
+          return remote.saveMemo(id, { ...b, sectionId: null }, key)
         }
       }
       const done = (row: MemoRow): Effect[] => { ctx.stamped(op.at, row.updatedAt); return [{ put: row }] }
       try {
         const id = r(op.id)
         if (id < 0) {
-          const row = await save(null)
+          // 응답을 못 받고 다시 보내도 같은 임시 번호라 메모가 하나만 생겨요.
+          const row = await save(null, body, op.id)
           ctx.map(op.id, row.id)
           return done(row)
         }
