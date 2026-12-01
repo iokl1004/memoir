@@ -631,3 +631,15 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: auto; paddi
 .admin-thread__messages li[data-admin] { background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
 .admin-thread__who { font-size: var(--t-small); color: var(--muted); }
 .admin-thread__body { margin-top: var(--s-1); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+
+/* inquiry conversation (member side): the same bubbles as the admin thread */
+.inquiry__back { justify-self: start; margin-top: var(--s-2); }
+.inquiry__list { display: grid; gap: var(--s-2); margin-top: var(--s-3); max-height: 50vh; overflow-y: auto; }
+.inquiry__messages { display: grid; gap: var(--s-3); margin-top: var(--s-3); max-height: 45vh; overflow-y: auto; }
+.inquiry__messages li { padding: var(--s-3) var(--s-4); border-radius: var(--r-md, 12px); background: var(--bg); border: 1px solid var(--line); }
+.inquiry__messages li[data-admin] { background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
+.inquiry__who { font-size: var(--t-small); color: var(--muted); }
+.inquiry__body { margin-top: var(--s-1); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+/* a dot on the top bar's "문의" when the operator has replied */
+.inquiry-btn[data-unread]::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 4px; vertical-align: super; border-radius: 50%; background: var(--accent); }
+.admin-thread__reply { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); }

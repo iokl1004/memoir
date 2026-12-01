@@ -216,9 +216,14 @@ export const api = {
   },
   /** 계정과 모든 메모, 그림을 지우고 로그아웃해요. */
   /** 문의 보내기. 가입하지 않은 사람은 답장 받을 이메일과 캡차 토큰을 함께 보내요. */
-  sendInquiry: async (body: string, guest?: { email: string; captchaToken: string }) => {
-    await fn('send-inquiry', { body, ...guest })
+  sendInquiry: async (body: string, guest?: { email: string; captchaToken: string }) =>
+    (await fn<{ inquiryId: number }>('send-inquiry', { body, ...guest })).inquiryId,
+  /** 내 문의의 대화에 이어서 써요(회원만). */
+  continueInquiry: async (inquiryId: number, body: string) => {
+    await fn('send-inquiry', { body, inquiryId })
   },
+  /** 관리자 답장(인증 앱까지 마친 관리자만). 문의한 사람에게 메일도 가요. */
+  replyInquiry: (inquiryId: number, body: string) => fn<{ ok: true; mailed: boolean }>('reply-inquiry', { body, inquiryId }),
   deleteAccount: async (password: string) => {
     await fn('delete-account', { password })
     authStorage.removeItem(USER_KEY)

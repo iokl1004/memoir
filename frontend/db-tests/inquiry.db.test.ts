@@ -43,7 +43,8 @@ describe('문의하기', () => {
     // 다른 이메일을 적어도 계정 이메일로 저장해요.
     expect((await send(me.db, { body: text, email: 'fake@x.test' })).error).toBeNull()
 
-    expect(await fails(me.db.from('inquiries').select('id'))).toBeTruthy()
+    // 회원은 자기 문의만 읽어요(다른 사람 것은 안 보여요).
+    expect(await ok<{ email: string }[]>(me.db.from('inquiries').select('email'))).toEqual([{ email: me.email }])
     expect(await fails(anon().from('inquiry_messages').select('id'))).toBeTruthy()
     expect(await fails(me.db.rpc('admin_inquiries'))).toContain('관리자만')
 
@@ -58,5 +59,69 @@ describe('문의하기', () => {
     await ok(boss.db.rpc('admin_set_inquiry_status', { p_id: row.id, p_status: 'done' }))
     expect((await ok<Row[]>(boss.db.rpc('admin_inquiries'))).find(r => r.id === row.id)!.status).toBe('done')
     expect(await fails(me.db.rpc('admin_set_inquiry_status', { p_id: row.id, p_status: 'open' }))).toContain('관리자만')
+  })
+
+  it('관리자가 답장하면 회원은 신호를 받고 대화를 읽고, 이어 쓸 수 있다. 메일도 간다', async () => {
+    const me = await newUser()
+    const other = await newUser()
+    const text = `대화 시작 ${crypto.randomUUID()}`
+    const sent = await me.db.functions.invoke<{ inquiryId: number }>('send-inquiry', { body: { body: text } })
+    const inquiryId = sent.data!.inquiryId
+
+    // 자기 문의만 읽어요.
+    expect(await ok<{ id: number }[]>(me.db.from('inquiries').select('id'))).toEqual([{ id: inquiryId }])
+    expect(await ok<unknown[]>(other.db.from('inquiries').select('id'))).toEqual([])
+    expect(await ok<unknown[]>(other.db.from('inquiry_messages').select('id'))).toEqual([])
+
+    // 내 채널에만 들어가요.
+    await me.db.realtime.setAuth()
+    await other.db.realtime.setAuth()
+    let signals = 0
+    const join = (c: typeof me.db, topic: string, on?: () => void) => {
+      const ch = c.channel(topic, { config: { private: true } }).on('broadcast', { event: 'changed' }, () => on?.())
+      return Promise.race([
+        new Promise<string>(resolve => ch.subscribe(st => { if (st !== 'CLOSED') resolve(st) })),
+        new Promise<string>(resolve => setTimeout(() => resolve('NO_ANSWER'), 5000)),
+      ])
+    }
+    expect(await join(me.db, `inquiry:${me.id}`, () => { signals++ })).toBe('SUBSCRIBED')
+    expect(await join(other.db, `inquiry:${me.id}`)).not.toBe('SUBSCRIBED')
+
+    const reply = (c: typeof me.db, body: string) => c.functions.invoke('reply-inquiry', { body: { inquiryId, body } })
+    expect((await errorOf(await reply(me.db, '내가 운영자'))).status).toBe(403)
+    const boss = await newUser()
+    await ok(admin.from('admins').insert({ user_id: boss.id }))
+    expect(await errorOf(await reply(boss.db, '코드 전'))).toMatchObject({ status: 403, message: expect.stringContaining('인증 앱') })
+    await enrollTotp(boss.db)
+    const answer = `답장이에요 ${crypto.randomUUID()}`
+    expect((await reply(boss.db, answer)).error).toBeNull()
+
+    for (let i = 0; i < 50 && signals === 0; i++) await new Promise(r => setTimeout(r, 100))
+    expect(signals).toBeGreaterThan(0)
+    const thread = await ok<{ body: string; from_admin: boolean }[]>(me.db.from('inquiry_messages').select('body, from_admin').eq('inquiry_id', inquiryId).order('id'))
+    expect(thread).toEqual([{ body: text, from_admin: false }, { body: answer, from_admin: true }])
+    const [mail] = await mails(answer)
+    expect(mail.To[0].Address).toBe(me.email)
+
+    // 회원은 이어서 쓰고, 남의 문의에는 못 써요.
+    expect((await me.db.functions.invoke('send-inquiry', { body: { body: '고마워요', inquiryId } })).error).toBeNull()
+    expect((await errorOf(await other.db.functions.invoke('send-inquiry', { body: { body: '끼어들기', inquiryId } }))).status).toBe(404)
+    expect((await errorOf(await anon().functions.invoke('send-inquiry', { body: { body: '끼어들기', inquiryId } }))).status).toBe(401)
+    expect(await ok<unknown[]>(me.db.from('inquiry_messages').select('id').eq('inquiry_id', inquiryId))).toHaveLength(3)
+    await me.db.removeAllChannels()
+    await other.db.removeAllChannels()
+  }, 30_000)
+
+  it('가입하지 않은 사람에게는 답장이 메일로 간다', async () => {
+    const email = `g${crypto.randomUUID().slice(0, 8)}@guest.test`
+    const sent = await send(anon(), { body: '비회원 질문', email, captchaToken: CAPTCHA })
+    const inquiryId = (sent.data as { inquiryId: number }).inquiryId
+    const boss = await newUser()
+    await ok(admin.from('admins').insert({ user_id: boss.id }))
+    await enrollTotp(boss.db)
+    const answer = `비회원 답장 ${crypto.randomUUID()}`
+    expect((await boss.db.functions.invoke('reply-inquiry', { body: { inquiryId, body: answer } })).error).toBeNull()
+    const [mail] = await mails(answer)
+    expect(mail.To[0].Address).toBe(email)
   })
 })

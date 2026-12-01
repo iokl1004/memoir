@@ -1,14 +1,16 @@
 // 문의 보내기. 회원은 로그인 토큰으로, 가입하지 않은 사람은 이메일과 캡차(Turnstile)로 보내요.
+// 회원이 inquiryId를 주면 새 문의 대신 자기 문의의 대화에 글을 이어 달아요.
 // 저장한 뒤 관리자 메일로 알림을 보내요(관리자 주소는 비밀 값 ADMIN_EMAIL에만 있어요).
 import { admin, cors, currentUser, fail, json } from '../_shared/common.ts'
 import { sendMail } from '../_shared/mail.ts'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SITE = Deno.env.get('SITE_URL') ?? 'https://memoir-note.vercel.app'
+const hourAgo = () => new Date(Date.now() - 3600_000).toISOString()
 
 /** 최근 한 시간 동안 보낸 문의 수 */
 async function recent(column: 'user_id' | 'email' | null, value?: string): Promise<number> {
-  let q = admin.from('inquiries').select('id', { count: 'exact', head: true }).gt('created_at', new Date(Date.now() - 3600_000).toISOString())
+  let q = admin.from('inquiries').select('id', { count: 'exact', head: true }).gt('created_at', hourAgo())
   if (column === 'email') q = q.is('user_id', null).eq('email', value!)
   else if (column === 'user_id') q = q.eq('user_id', value!)
   else q = q.is('user_id', null)
@@ -27,15 +29,40 @@ async function human(token: unknown, ip: string | null): Promise<boolean> {
   return res.ok && (await res.json()).success === true
 }
 
+async function notifyAdmin(email: string, member: boolean, body: string, followUp: boolean) {
+  const to = Deno.env.get('ADMIN_EMAIL')
+  if (!to) return
+  await sendMail({
+    to, replyTo: email,
+    subject: `[memoir] ${followUp ? '문의에 새 글' : '새 문의'} (${member ? '회원' : '가입 전'})`,
+    text: `보낸 사람: ${email}${member ? ' (회원)' : ' (가입하지 않음)'}\n\n${body}\n\n관리자 화면에서 보기: ${SITE}/admin`,
+  })
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return fail(405, '지원하지 않는 요청이에요.')
-  const input = await req.json().catch(() => ({})) as { body?: unknown; email?: unknown; captchaToken?: unknown }
+  const input = await req.json().catch(() => ({})) as { body?: unknown; email?: unknown; captchaToken?: unknown; inquiryId?: unknown }
   const body = typeof input.body === 'string' ? input.body.trim() : ''
   if (!body) return fail(400, '문의 내용을 적어 주세요.')
   if (body.length > 2000) return fail(400, '문의는 2,000자까지 쓸 수 있어요.')
 
   const user = req.headers.get('Authorization') ? await currentUser(req) : null
+
+  if (input.inquiryId !== undefined) {
+    if (!user) return fail(401, '로그인이 필요해요.')
+    const { data: mine } = await admin.from('inquiries').select('id').eq('id', input.inquiryId).eq('user_id', user.id).maybeSingle()
+    if (!mine) return fail(404, '문의를 찾을 수 없어요.')
+    // 이어 쓰기는 한 시간에 20개까지예요.
+    const { count } = await admin.from('inquiry_messages').select('id, inquiries!inner(user_id)', { count: 'exact', head: true })
+      .eq('inquiries.user_id', user.id).eq('from_admin', false).gt('created_at', hourAgo())
+    if ((count ?? 0) >= 20) return fail(429, '글을 많이 보냈어요. 한 시간 뒤에 다시 보내 주세요.')
+    const { error } = await admin.from('inquiry_messages').insert({ inquiry_id: mine.id, body })
+    if (error) return fail(500, '글을 보내지 못했어요.')
+    await notifyAdmin(user.email ?? '', true, body, true)
+    return json({ ok: true })
+  }
+
   let email: string
   try {
     if (user) {
@@ -60,14 +87,6 @@ Deno.serve(async req => {
     await admin.from('inquiries').delete().eq('id', inquiry.id)
     return fail(500, '문의를 보내지 못했어요.')
   }
-
-  const to = Deno.env.get('ADMIN_EMAIL')
-  if (to) {
-    await sendMail({
-      to, replyTo: email,
-      subject: `[memoir] 새 문의 (${user ? '회원' : '가입 전'})`,
-      text: `보낸 사람: ${email}${user ? ' (회원)' : ' (가입하지 않음)'}\n\n${body}\n\n관리자 화면에서 보기: ${SITE}/admin`,
-    })
-  }
-  return json({ ok: true })
+  await notifyAdmin(email, !!user, body, false)
+  return json({ ok: true, inquiryId: inquiry.id })
 })

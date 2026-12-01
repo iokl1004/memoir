@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import AccountDialog from './AccountDialog'
 import InquiryDialog from './InquiryDialog'
+import { useMyInquiries } from './inquiries'
 import { api, ApiError, type MemoFilter, type MemoSort, type MemoSummary, type Section, type User } from './api'
 import { useConfirm } from './confirm'
 import { isDemo } from './demo'
@@ -78,6 +79,8 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [inquiryOpen, setInquiryOpen] = useState(false)
+  // 내 문의와 운영자 답장(실시간). 체험에서는 쓰지 않아요.
+  const mine = useMyInquiries(isDemo(user) ? undefined : user.id)
   const [helpOpen, setHelpOpen] = useState(false)
   const drawer = narrow && drawerOpen
 
@@ -438,7 +441,9 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
           </> : <>
             <span className="topbar__email">{user.email}</span>
             <a className="textbtn" href="/about">소개</a>
-            <button type="button" className="textbtn" onClick={() => setInquiryOpen(true)}>문의</button>
+            <button type="button" className="textbtn inquiry-btn" data-unread={mine.unread || undefined} onClick={() => setInquiryOpen(true)}>
+              문의{mine.unread && <span className="sr-only"> (새 답장 있음)</span>}
+            </button>
             <button type="button" className="textbtn" onClick={() => setAccountOpen(true)}>계정</button>
             <button type="button" className="textbtn" onClick={logout}>로그아웃</button>
           </>}
@@ -669,7 +674,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
         )}
       </div>
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
-      {inquiryOpen && <InquiryDialog email={user.email} onClose={() => setInquiryOpen(false)} />}
+      {inquiryOpen && <InquiryDialog email={user.email} mine={mine} onClose={() => setInquiryOpen(false)} />}
       {accountOpen && (
         <AccountDialog user={user} onClose={() => setAccountOpen(false)} onDeleted={onLogout} />
       )}

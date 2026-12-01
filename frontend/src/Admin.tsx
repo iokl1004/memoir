@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type User } from './api'
+import { api, ApiError, type User } from './api'
 import { supabase } from './supabase'
 import ThemeToggle from './ThemeToggle'
 
@@ -172,6 +172,27 @@ function InquiryThread({ inquiry, version, onClose, onChanged }: {
     })
   }, [inquiry.id, version])
 
+  const [busy, setBusy] = useState(false)
+  const [replyError, setReplyError] = useState<string>()
+  async function reply(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const el = e.currentTarget
+    const body = String(new FormData(el).get('body') ?? '').trim()
+    if (!body) { setReplyError('답장 내용을 적어 주세요.'); return }
+    setBusy(true)
+    setReplyError(undefined)
+    try {
+      const r = await api.replyInquiry(inquiry.id, body)
+      if (!r.mailed) setReplyError('답장은 저장했지만 메일은 보내지 못했어요.')
+      el.reset()
+      onChanged()
+    } catch (err) {
+      setReplyError(err instanceof ApiError ? err.message : '답장을 보내지 못했어요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function toggle() {
     const { error } = await supabase.rpc('admin_set_inquiry_status', { p_id: inquiry.id, p_status: inquiry.status === 'open' ? 'done' : 'open' })
     if (error) setError('상태를 바꾸지 못했어요.')
@@ -195,6 +216,19 @@ function InquiryThread({ inquiry, version, onClose, onChanged }: {
               <p className="admin-thread__body">{m.body}</p>
             </li>
           ))}</ol>}
+      <form className="form admin-thread__reply" onSubmit={reply} noValidate>
+        <div className="field field--full">
+          <label htmlFor="reply-body">답장</label>
+          <textarea id="reply-body" name="body" rows={3} maxLength={2000}
+                    aria-describedby="reply-hint" aria-invalid={!!replyError} />
+          <p id="reply-hint" className={replyError ? 'field__error' : 'field__hint'}>
+            {replyError ?? (inquiry.member ? '회원에게는 바로 보이고, 메일로도 가요.' : '가입하지 않은 사람이라 메일로만 가요.')}
+          </p>
+        </div>
+        <div className="btn-row">
+          <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>{busy ? '보내는 중' : '답장 보내기'}</button>
+        </div>
+      </form>
       <div className="btn-row">
         <button type="button" className="btn btn--secondary btn--sm" onClick={toggle}>
           {inquiry.status === 'open' ? '처리 완료로 표시' : '다시 열기'}
@@ -322,13 +356,19 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
   useEffect(() => {
     if (!ready) return
     let timer: number | undefined
-    const channel = supabase.channel('admin', { config: { private: true } })
-      .on('broadcast', { event: 'changed' }, () => { window.clearTimeout(timer); timer = window.setTimeout(load, 1500) })
-    void supabase.realtime.setAuth().then(() => channel.subscribe(status => {
-      if (status === 'SUBSCRIBED') { setLive(on => { if (on === 'off') load(); return 'on' }) }
-      else if (status !== 'CLOSED') setLive('off')
-    }))
-    return () => { window.clearTimeout(timer); void supabase.removeChannel(channel) }
+    // 같은 이름의 채널은 하나만 있어요. 화면이 거둬진 뒤에 만들지 않게, 만들기 직전에 확인해요.
+    let stale = false
+    let channel: ReturnType<typeof supabase.channel> | undefined
+    void supabase.realtime.setAuth().then(() => {
+      if (stale) return
+      channel = supabase.channel('admin', { config: { private: true } })
+        .on('broadcast', { event: 'changed' }, () => { window.clearTimeout(timer); timer = window.setTimeout(load, 1500) })
+        .subscribe(status => {
+          if (status === 'SUBSCRIBED') { setLive(on => { if (on === 'off') load(); return 'on' }) }
+          else if (status !== 'CLOSED') setLive('off')
+        })
+    })
+    return () => { stale = true; window.clearTimeout(timer); if (channel) void supabase.removeChannel(channel) }
   }, [ready, load])
 
   async function logout() {

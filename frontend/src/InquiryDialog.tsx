@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from './api'
 import { useCaptcha } from './captcha'
+import type { useMyInquiries } from './inquiries'
 
 const MAX = 2000
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const when = (t: string) => new Date(t).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
 /**
  * 문의하기 창. 관리자 이메일은 보여 주지 않고, 여기서 보낸 글이 관리자 화면과 관리자 메일로 가요.
- * 로그인했으면 계정 이메일로 답장을 받고, 가입하지 않았으면 답장 받을 이메일을 적어요(보이지 않는 캡차를 거쳐요).
+ * 로그인했으면(mine) 내 문의 목록과 대화를 보고 이어서 쓸 수 있어요. 운영자 답장은 웹소켓으로 바로 와요.
+ * 가입하지 않았으면 답장 받을 이메일을 적어요(보이지 않는 캡차를 거쳐요). 답장은 메일로 가요.
  */
-export default function InquiryDialog({ email, onClose }: { email?: string; onClose: () => void }) {
+export default function InquiryDialog({ email, mine, onClose }: {
+  email?: string
+  mine?: ReturnType<typeof useMyInquiries>
+  onClose: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
-  const captcha = useCaptcha()
-  const [errors, setErrors] = useState<{ email?: string; body?: string; form?: string }>({})
-  const [length, setLength] = useState(0)
-  const [busy, setBusy] = useState(false)
+  // list: 내 문의 목록, new: 새 문의, 숫자: 그 문의의 대화
+  const [view, setView] = useState<'list' | 'new' | number>(mine?.rows.length ? 'list' : 'new')
   const [sentTo, setSentTo] = useState<string>()
 
   useEffect(() => {
@@ -22,71 +27,158 @@ export default function InquiryDialog({ email, onClose }: { email?: string; onCl
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const replyTo = email ?? String(form.get('email') ?? '').trim()
-    const body = String(form.get('body') ?? '').trim()
-    const next: typeof errors = {}
-    if (!email && !EMAIL.test(replyTo)) next.email = '답장 받을 이메일을 확인해 주세요.'
-    if (!body) next.body = '문의 내용을 적어 주세요.'
-    setErrors(next)
-    if (next.email || next.body) return
-    setBusy(true)
-    try {
-      await api.sendInquiry(body, email ? undefined : { email: replyTo, captchaToken: await captcha.take() })
-      setSentTo(replyTo)
-    } catch (err) {
-      setErrors({ form: err instanceof ApiError ? err.message : '문의를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.' })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const thread = typeof view === 'number' ? mine?.rows.find(q => q.id === view) : undefined
+  // 대화를 열어 두면 새 답장도 읽은 것으로 쳐요.
+  const markSeen = mine?.markSeen
+  const lastId = thread?.messages.at(-1)?.id
+  useEffect(() => { if (lastId !== undefined) markSeen?.() }, [lastId, markSeen])
+  // 새 글이 오면 대화 맨 아래(가장 최근 글)를 보여 줘요.
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => { listRef.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }) }, [lastId])
 
   return (
     <dialog ref={ref} className="dialog inquiry" aria-labelledby="inquiry-title"
             onCancel={e => { e.preventDefault(); onClose() }}
             onClick={e => { if (e.target === ref.current) onClose() }}>
       <div className="account__head">
-        <h2 id="inquiry-title" className="dialog__title">문의하기</h2>
+        <h2 id="inquiry-title" className="dialog__title">{thread ? '문의 대화' : view === 'list' ? '내 문의' : '문의하기'}</h2>
         <button type="button" className="collapse-btn" onClick={onClose}>
           <span aria-hidden="true">✕</span><span className="sr-only">문의 창 닫기</span>
         </button>
       </div>
+
+      {mine && view !== 'list' && mine.rows.length > 0 && (
+        <button type="button" className="textbtn inquiry__back" onClick={() => setView('list')}>← 내 문의 목록</button>
+      )}
+
       {sentTo ? (
         <div className="inquiry__done" role="status">
           <p>문의를 보냈어요. 답장은 <strong className="auth__email">{sentTo}</strong>(으)로 보내 드릴게요.</p>
           <button type="button" className="btn btn--primary auth__submit" onClick={onClose}>닫기</button>
         </div>
-      ) : (
-        <form className="form inquiry__form" onSubmit={submit} noValidate>
-          <p className="account__note">불편한 점, 궁금한 점, 바라는 기능을 적어 주세요. 운영자가 읽고 답장해요.</p>
-          {email
-            ? <p className="field__hint">답장 받을 곳: <span className="auth__email">{email}</span></p>
-            : (
-              <div className="field field--full">
-                <label htmlFor="inquiry-email">답장 받을 이메일</label>
-                <input id="inquiry-email" name="email" type="email" autoComplete="email" autoFocus
-                       aria-invalid={!!errors.email} aria-describedby={errors.email ? 'inquiry-email-error' : undefined} />
-                {errors.email && <p id="inquiry-email-error" className="field__error">{errors.email}</p>}
-              </div>
-            )}
-          <div className="field field--full">
-            <label htmlFor="inquiry-body">문의 내용</label>
-            <textarea id="inquiry-body" name="body" rows={6} maxLength={MAX} autoFocus={!!email}
-                      onChange={e => setLength(e.currentTarget.value.length)}
-                      aria-invalid={!!errors.body} aria-describedby={errors.body ? 'inquiry-body-error' : 'inquiry-body-count'} />
-            {errors.body
-              ? <p id="inquiry-body-error" className="field__error">{errors.body}</p>
-              : <p id="inquiry-body-count" className="field__hint inquiry__count">{length.toLocaleString('ko-KR')} / {MAX.toLocaleString('ko-KR')}자</p>}
-          </div>
-          {!email && captcha.widget}
+      ) : thread ? (
+        <>
+          <ol ref={listRef} className="inquiry__messages" aria-live="polite">{thread.messages.map(m => (
+            <li key={m.id} data-admin={m.from_admin || undefined}>
+              <p className="inquiry__who">{m.from_admin ? '운영자' : '나'} · {when(m.created_at)}</p>
+              <p className="inquiry__body">{m.body}</p>
+            </li>
+          ))}</ol>
+          <Compose label="이어서 쓰기" submitLabel="보내기"
+                   send={async body => { await api.continueInquiry(thread.id, body); await mine!.refresh() }} />
+        </>
+      ) : view === 'list' && mine ? (
+        <>
+          <ul className="inquiry__list">{mine.rows.map(q => {
+            const last = q.messages.at(-1)
+            return (
+              <li key={q.id}>
+                <button type="button" className="admin-inquiry" onClick={() => setView(q.id)}>
+                  <span className="admin-inquiry__body">{q.messages[0]?.body}</span>
+                  <span className="field__hint">
+                    {last?.from_admin ? '운영자가 답장했어요' : q.status === 'done' ? '처리됐어요' : '답을 기다려요'} · {when(q.updated_at)}
+                  </span>
+                </button>
+              </li>
+            )
+          })}</ul>
           <div className="btn-row">
-            <button className="btn btn--primary auth__submit" type="submit" disabled={busy}>{busy ? '보내는 중' : '문의 보내기'}</button>
+            <button type="button" className="btn btn--secondary auth__submit" onClick={() => setView('new')}>새 문의 쓰기</button>
           </div>
-          <p className="form__status" role="status">{errors.form}</p>
-        </form>
+        </>
+      ) : (
+        <NewInquiry email={email} onSent={async (to, id) => {
+          if (mine && id) { await mine.refresh(); setView(id) } else setSentTo(to)
+        }} />
       )}
     </dialog>
+  )
+}
+
+/** 새 문의. 로그인했으면 계정 이메일로, 아니면 적은 이메일로 답장을 받아요. */
+function NewInquiry({ email, onSent }: { email?: string; onSent: (to: string, id?: number) => void }) {
+  const captcha = useCaptcha()
+  const [error, setError] = useState<string>()
+  return (
+    <>
+      <p className="account__note">불편한 점, 궁금한 점, 바라는 기능을 적어 주세요. 운영자가 읽고 답장해요.</p>
+      <Compose label="문의 내용" submitLabel="문의 보내기" rows={6} autoFocus={!!email}
+               before={email
+                 ? <p className="field__hint">답장 받을 곳: <span className="auth__email">{email}</span></p>
+                 : (
+                   <div className="field field--full">
+                     <label htmlFor="inquiry-email">답장 받을 이메일</label>
+                     <input id="inquiry-email" name="email" type="email" autoComplete="email" autoFocus
+                            aria-invalid={!!error} aria-describedby={error ? 'inquiry-email-error' : undefined} />
+                     {error && <p id="inquiry-email-error" className="field__error">{error}</p>}
+                   </div>
+                 )}
+               after={email ? null : captcha.widget}
+               check={form => {
+                 const to = email ?? String(form.get('email') ?? '').trim()
+                 const bad = !email && !EMAIL.test(to)
+                 setError(bad ? '답장 받을 이메일을 확인해 주세요.' : undefined)
+                 return !bad
+               }}
+               send={async (body, form) => {
+                 const to = email ?? String(form.get('email') ?? '').trim()
+                 const id = await api.sendInquiry(body, email ? undefined : { email: to, captchaToken: await captcha.take() })
+                 onSent(to, id)
+               }} />
+    </>
+  )
+}
+
+/** 글 쓰는 칸 하나와 보내기 버튼. 보내고 나면 칸을 비워요. */
+function Compose({ label, submitLabel, rows = 3, autoFocus = true, before, after, check, send }: {
+  label: string; submitLabel: string; rows?: number; autoFocus?: boolean
+  before?: React.ReactNode; after?: React.ReactNode
+  check?: (form: FormData) => boolean
+  send: (body: string, form: FormData) => Promise<void>
+}) {
+  const [error, setError] = useState<string>()
+  const [formError, setFormError] = useState<string>()
+  const [length, setLength] = useState(0)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const el = e.currentTarget
+    const form = new FormData(el)
+    const body = String(form.get('body') ?? '').trim()
+    const okOther = check ? check(form) : true
+    setError(body ? undefined : '내용을 적어 주세요.')
+    if (!body || !okOther) return
+    setBusy(true)
+    setFormError(undefined)
+    try {
+      await send(body, form)
+      el.reset()
+      setLength(0)
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : '보내지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="form inquiry__form" onSubmit={submit} noValidate>
+      {before}
+      <div className="field field--full">
+        <label htmlFor="inquiry-body">{label}</label>
+        <textarea id="inquiry-body" name="body" rows={rows} maxLength={MAX} autoFocus={autoFocus}
+                  onChange={e => setLength(e.currentTarget.value.length)}
+                  aria-invalid={!!error} aria-describedby={error ? 'inquiry-body-error' : 'inquiry-body-count'} />
+        {error
+          ? <p id="inquiry-body-error" className="field__error">{error}</p>
+          : <p id="inquiry-body-count" className="field__hint inquiry__count">{length.toLocaleString('ko-KR')} / {MAX.toLocaleString('ko-KR')}자</p>}
+      </div>
+      {after}
+      <div className="btn-row">
+        <button className="btn btn--primary auth__submit" type="submit" disabled={busy}>{busy ? '보내는 중' : submitLabel}</button>
+      </div>
+      <p className="form__status" role="status">{formError}</p>
+    </form>
   )
 }
