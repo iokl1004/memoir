@@ -2,7 +2,7 @@
 // 로컬 개발 서버(npm run dev -- --port 5174)와 로컬 Supabase(npx supabase start)를 켠 뒤, frontend 폴더에서:
 //   node scripts/record-demo.mjs
 // 하는 일: 로컬에만 있는 새 테스트 계정을 만들고(매번 새로 만들어서 예전 녹화의 데이터가 섞이지 않아요), 헤드리스 Chrome으로
-// 예시 데이터를 넣은 뒤 기능 7가지를 차례로 조작하며 녹화해요. ffmpeg로 MP4와 첫 장면 사진을 만들고, 내용 해시를 붙여
+// 예시 데이터를 넣은 뒤 기능 12가지를 차례로 조작하며 녹화해요. ffmpeg로 MP4와 첫 장면 사진을 만들고, 내용 해시를 붙여
 // public/media에 넣어요(같은 이름이면 브라우저가 예전 영상을 틀어요). 마지막에 Landing.tsx의 CHAPTERS에 넣을 시작 시각을 알려 줘요.
 // 필요: Node 22+, Chrome(다른 곳에 있으면 CHROME=경로), ffmpeg. 실제 서비스(운영 Supabase)에는 절대 쓰지 않아요.
 import { execSync, spawn } from 'node:child_process'
@@ -145,7 +145,10 @@ await evaluate(`(() => {
   Object.assign(c.style, { position: 'fixed', left: '900px', top: '500px', zIndex: 99999, pointerEvents: 'none', transition: 'left .55s cubic-bezier(.4,0,.2,1), top .55s cubic-bezier(.4,0,.2,1)' })
   document.body.append(c)
 })()`)
-const center = sel => evaluate(`(() => { let el = [...document.querySelectorAll(${JSON.stringify(sel.css)})].find(e => ${sel.text ? `e.textContent.includes(${JSON.stringify(sel.text)})` : 'true'}); if (!el) return null; ${sel.inner ? 'const t = el.querySelector(' + JSON.stringify(sel.inner) + '); if (t) el = t;' : ''} el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+// sel.frame: 마지막 두 장면에서 나란히 띄운 두 창(pc, phone) 안의 요소. 창의 위치와 줄인 비율을 더해 화면 좌표로 바꿔요.
+const center = sel => evaluate(`(() => { const f = ${sel.frame ? `document.getElementById(${JSON.stringify(sel.frame)})` : 'null'}; const doc = f ? f.contentDocument : document; let el = [...doc.querySelectorAll(${JSON.stringify(sel.css)})].find(e => ${sel.text ? `e.textContent.includes(${JSON.stringify(sel.text)})` : 'true'}); if (!el) return null; ${sel.inner ? 'const t = el.querySelector(' + JSON.stringify(sel.inner) + '); if (t) el = t;' : ''} el.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const r = el.getBoundingClientRect(); if (!f) return [r.x + r.width / 2, r.y + r.height / 2]; const fr = f.getBoundingClientRect(), k = fr.width / f.offsetWidth; return [fr.x + (r.x + r.width / 2) * k, fr.y + (r.y + r.height / 2) * k] })()`)
+// 두 창 중 하나의 문서에서 식을 계산해요(식 안의 document가 그 창의 문서예요).
+const inFrame = (frame, expr) => `((document) => (${expr}))(document.getElementById(${JSON.stringify(frame)})?.contentDocument)`
 async function click(sel) {
   const p = await center(sel)
   if (!p) throw new Error('no element ' + JSON.stringify(sel))
@@ -351,6 +354,69 @@ await key('?', 'Slash', 191, { text: '?', modifiers: 8 })
 await sleep(3200)
 await key('Escape', 'Escape', 27)
 await sleep(900)
+
+// 11) 여러 기기 동기화: PC 창과 휴대폰 창을 나란히 띄워요. 같은 계정으로 연 두 창이라 다른 기기처럼 웹소켓 신호를 주고받아요.
+mark('sync')
+const PC_W = 1240, PC_K = 0.665, STAGE_H = 740
+await evaluate(`(() => {
+  const stage = document.createElement('div'); stage.id = 'stage'
+  Object.assign(stage.style, { position: 'fixed', inset: 0, zIndex: 99990, background: '#0b0b0b', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '32px', opacity: 0, transition: 'opacity .4s' })
+  const box = (w, radius, ring) => Object.assign(document.createElement('div'), { style: \`width:\${w}px;height:${STAGE_H}px;overflow:hidden;border-radius:\${radius}px;outline:\${ring};flex:none\` })
+  const pcBox = box(${PC_W * PC_K}, 10, '1px solid #3a3a3a'), phoneBox = box(360, 30, '8px solid #262626')
+  const frame = (id, w, h, k) => { const f = Object.assign(document.createElement('iframe'), { id, src: '/' }); f.style.cssText = \`width:\${w}px;height:\${h}px;border:0;display:block;transform:scale(\${k});transform-origin:0 0\`; return f }
+  pcBox.append(frame('pc', ${PC_W}, ${Math.round(STAGE_H / PC_K)}, ${PC_K})); phoneBox.append(frame('phone', 360, ${STAGE_H}, 1))
+  stage.append(pcBox, phoneBox); document.body.append(stage)
+})()`)
+const EMAIL = JSON.stringify(cred.email)
+const ready = async f => {
+  await waitFor(inFrame(f, `!!document?.querySelector('.app .memo-item')`), 20000)
+  await evaluate(inFrame(f, `(() => { const swap = () => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.nodeValue.includes(${EMAIL})) n.nodeValue = n.nodeValue.replace(${EMAIL}, 'me@memoir.example') }; swap(); new document.defaultView.MutationObserver(swap).observe(document.body, { childList: true, subtree: true, characterData: true }) })()`))
+}
+await ready('pc'); await ready('phone')
+await sleep(2500)
+await evaluate(`document.getElementById('stage').style.opacity = 1`)
+await sleep(900)
+await click({ frame: 'pc', css: '.memo-item', text: '12월 6일 회의 안건' })
+await sleep(700)
+// 휴대폰은 열면 맨 위 메모를 바로 열어요. 목록으로 나가서 같은 메모를 열어요.
+if (await evaluate(inFrame('phone', `!!document.querySelector('.editor__back')?.offsetWidth`))) { await click({ frame: 'phone', css: '.editor__back' }); await sleep(900) }
+await click({ frame: 'phone', css: '.memo-item', text: '12월 6일 회의 안건' })
+await waitFor(inFrame('phone', `document.querySelector('.editor__title')?.value === '12월 6일 회의 안건'`))
+await sleep(1500)
+// PC에서 쓰면 휴대폰에 바로 나타나요
+await click({ frame: 'pc', css: '.editor__content ul[data-type="taskList"] > li', text: '회고 일정', inner: 'p' })
+await key('End', 'End', 35)
+await enter()
+await type('발표 자료 공유하기', 70)
+await waitFor(inFrame('phone', `document.querySelector('.editor__content')?.textContent.includes('발표 자료 공유하기')`), 15000)
+await sleep(2200)
+// 휴대폰에서 체크하면 PC에 바로 나타나요
+await click({ frame: 'phone', css: '.editor__content ul[data-type="taskList"] > li', text: '회고 일정', inner: 'input' })
+await waitFor(inFrame('pc', `!![...document.querySelectorAll('.editor__content ul[data-type="taskList"] > li')].find(li => li.textContent.includes('회고 일정') && li.querySelector('input').checked)`), 15000)
+await sleep(2200)
+
+// 12) 공유 링크: 읽기 전용 링크를 만들어 휴대폰에서 열어요. 주인이 메모를 고치면 링크로 보던 화면도 바로 바뀌어요.
+mark('share')
+await send('Browser.grantPermissions', { origin: BASE, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] }).catch(() => undefined)
+await click({ frame: 'pc', css: '.editor button', text: '공유' })
+await sleep(1000)
+await click({ frame: 'pc', css: '.share button', text: '링크 만들기' })
+await waitFor(inFrame('pc', `!!document.getElementById('share-link')`))
+await sleep(900)
+await click({ frame: 'pc', css: '.share button', text: '링크 복사' })
+await sleep(1200)
+const link = await evaluate(inFrame('pc', `document.getElementById('share-link').value`))
+await evaluate(`document.getElementById('phone').src = ${JSON.stringify(link)}`)
+await waitFor(inFrame('phone', `!!document?.querySelector('.shared-memo__title')`), 15000)
+await sleep(1200)
+await click({ frame: 'pc', css: '.share .collapse-btn' })
+await sleep(700)
+await click({ frame: 'pc', css: '.editor__content p', text: '로그인 화면 문구 확정' })
+await key('End', 'End', 35)
+await enter()
+await type('공유 링크는 읽기 전용으로 보내기', 70)
+await waitFor(inFrame('phone', `document.querySelector('.shared-memo__body')?.textContent.includes('읽기 전용으로 보내기')`), 15000)
+await sleep(2800)
 
 await send('Page.stopScreencast')
 await sleep(300)

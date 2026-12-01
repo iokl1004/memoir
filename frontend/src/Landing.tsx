@@ -64,20 +64,22 @@ function revealOnScroll(): () => void {
 // 영상 속 기능과 시작 시각(초). 녹화 스크립트가 남긴 표시에서 왔어요. 영상을 다시 찍으면 함께 바꾸고, 파일 이름(내용 해시)도 바꿔서 브라우저가 예전 영상을 틀지 않게 해요.
 const CHAPTERS = [
   { at: 0, name: '새 메모 쓰기', icon: 'M8 3v10M3 8h10', text: '+를 누르면 제목에 바로 커서가 가고, 쓰기를 멈추면 1초 뒤 저장돼요.' },
-  { at: 8.7, name: '할 일 목록', icon: 'M3 3h10v10H3zM5.5 8l2 2 3-3.5', text: '"할 일 목록" 버튼이나 줄 앞의 [ ]로 체크리스트를 만들고, 끝낸 일은 체크해요.' },
-  { at: 14.4, name: '그림 넣기', icon: 'M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3', text: '캡처한 그림을 붙여 넣으면 바로 들어가고, 모서리를 끌어 크기를 바꿔요.' },
-  { at: 23.9, name: '메모 검색', icon: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.6 10.6 14 14', text: '어디서든 Ctrl+K를 누르고 키워드를 적으면 제목과 본문에서 바로 찾아요.' },
-  { at: 28.6, name: '맨 위에 고정', icon: 'M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14', text: '메모를 우클릭해 고정하면 정렬과 상관없이 목록 맨 위로 올라가요.' },
-  { at: 35.4, name: '메모 옮기기', icon: 'M2 8h10M9 5l3 3-3 3', text: 'Ctrl+클릭으로 여러 메모를 고르고, 왼쪽 섹션에 끌어다 놓으면 옮겨져요. 잘못 옮겼으면 알림에서 되돌려요.' },
-  { at: 45.7, name: '섹션 만들기', icon: 'M2 4.5h4l1.5 1.5H14V13H2zM8 8v3.5M6.25 9.75h3.5', text: '섹션을 우클릭해 하위 섹션을 만들어요. 이름 바꾸기와 섹션 지우기도 같은 메뉴에 있어요.' },
-  { at: 51.1, name: '휴지통', icon: 'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9', text: '지운 바로 뒤에는 알림의 되돌리기로 살리고, 30일 동안은 휴지통에서 되살려요. 섹션을 지우면 안의 메모도 휴지통으로 가요.' },
-  { at: 72.6, name: '내보내기', icon: 'M8 2v8M5 7l3 3 3-3M3 13h10', text: '모든 메모를 섹션별 폴더의 Markdown 파일과 그림으로 묶어 zip 하나로 받아요.' },
-  { at: 78.9, name: '단축키', icon: 'M2 4h12v8H2zM4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5 9.5h6', text: '? 키를 누르면 검색, 저장, 목록 정리 단축키를 한눈에 봐요.' },
+  { at: 8.8, name: '할 일 목록', icon: 'M3 3h10v10H3zM5.5 8l2 2 3-3.5', text: '"할 일 목록" 버튼이나 줄 앞의 [ ]로 체크리스트를 만들고, 끝낸 일은 체크해요.' },
+  { at: 14.6, name: '그림 넣기', icon: 'M2 3h12v10H2zM2 11l4-4 3 3 2-2 3 3', text: '캡처한 그림을 붙여 넣으면 바로 들어가고, 모서리를 끌어 크기를 바꿔요.' },
+  { at: 23.6, name: '메모 검색', icon: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.6 10.6 14 14', text: '어디서든 Ctrl+K를 누르고 키워드를 적으면 제목과 본문에서 바로 찾아요.' },
+  { at: 28.2, name: '맨 위에 고정', icon: 'M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14', text: '메모를 우클릭해 고정하면 정렬과 상관없이 목록 맨 위로 올라가요.' },
+  { at: 35.1, name: '메모 옮기기', icon: 'M2 8h10M9 5l3 3-3 3', text: 'Ctrl+클릭으로 여러 메모를 고르고, 왼쪽 섹션에 끌어다 놓으면 옮겨져요. 잘못 옮겼으면 알림에서 되돌려요.' },
+  { at: 45.3, name: '섹션 만들기', icon: 'M2 4.5h4l1.5 1.5H14V13H2zM8 8v3.5M6.25 9.75h3.5', text: '섹션을 우클릭해 하위 섹션을 만들어요. 이름 바꾸기와 섹션 지우기도 같은 메뉴에 있어요.' },
+  { at: 50.7, name: '휴지통', icon: 'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.7 9h5.6l.7-9', text: '지운 바로 뒤에는 알림의 되돌리기로 살리고, 30일 동안은 휴지통에서 되살려요. 섹션을 지우면 안의 메모도 휴지통으로 가요.' },
+  { at: 72.3, name: '내보내기', icon: 'M8 2v8M5 7l3 3 3-3M3 13h10', text: '모든 메모를 섹션별 폴더의 Markdown 파일과 그림으로 묶어 zip 하나로 받아요.' },
+  { at: 78.7, name: '단축키', icon: 'M2 4h12v8H2zM4.5 6.5h1M7.5 6.5h1M10.5 6.5h1M5 9.5h6', text: '? 키를 누르면 검색, 저장, 목록 정리 단축키를 한눈에 봐요.' },
+  { at: 82.8, name: '기기 동기화', icon: 'M3 7a5 5 0 0 1 9-3M13 9a5 5 0 0 1-9 3M12 1.5V4H9.5M4 14.5V12h2.5', text: 'PC에서 고치면 휴대폰에, 휴대폰에서 체크하면 PC에 바로 나타나요. 새로 고칠 필요가 없어요.' },
+  { at: 101.3, name: '공유 링크', icon: 'M7 9a3 3 0 0 0 4.2 0l2-2A3 3 0 0 0 9 2.8l-1 1M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l1-1', text: '메모의 읽기 전용 링크를 만들어 보내요. 받은 사람은 로그인 없이 보고, 고친 내용도 바로 보여요.' },
 ]
-const DURATION = 83.5
+const DURATION = 118.7
 
 /**
- * 실제 memoir를 쓰는 모습(public/media, 로컬 앱을 녹화한 83초 영상). 소리는 없어요.
+ * 실제 memoir를 쓰는 모습(public/media, 로컬 앱을 녹화한 118초 영상). 소리는 없어요.
  * 화면에 들어오면 재생하고 나가면 멈춰요. 동작 줄이기 설정이면 저절로 재생하지 않아요.
  * 아래 기능 버튼은 지금 영상이 보여 주는 기능을 표시하고, 누르면 그 장면으로 가요.
  */
@@ -144,10 +146,10 @@ function DemoVideo() {
   return (
     <div className="lp-demo">
       <div ref={frame} className="lp-demo__frame">
-        <video ref={ref} onClick={toggle} title={playing ? '눌러서 멈추기' : '눌러서 재생'} className="lp-demo__video" src="/media/memoir-demo-9db89734.mp4" poster="/media/memoir-demo-9db89734.jpg"
+        <video ref={ref} onClick={toggle} title={playing ? '눌러서 멈추기' : '눌러서 재생'} className="lp-demo__video" src="/media/memoir-demo-44ed5ecf.mp4" poster="/media/memoir-demo-44ed5ecf.jpg"
                muted loop playsInline preload="none" width={1280} height={800}
                onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={onTime}
-               aria-label="memoir 사용 영상: 새 메모 쓰기와 자동 저장, 할 일 목록, 그림 넣기, 메모 검색, 맨 위에 고정, 메모 옮기기, 섹션 만들기, 지우기와 되돌리기, 휴지통, 내보내기, 단축키" />
+               aria-label="memoir 사용 영상: 새 메모 쓰기와 자동 저장, 할 일 목록, 그림 넣기, 메모 검색, 맨 위에 고정, 메모 옮기기, 섹션 만들기, 지우기와 되돌리기, 휴지통, 내보내기, 단축키, 여러 기기 동기화, 공유 링크" />
         {flash && (
           <div key={flash.n} className="lp-demo__flash" aria-hidden="true">
             <span className="lp-demo__flash-icon">

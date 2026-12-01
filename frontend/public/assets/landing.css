@@ -122,8 +122,8 @@ html:not([data-motion="off"]).lp-page .btn.lp-win-btn:hover { background: color-
 .lp-demo__icon { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; }
 .lp-demo__icon svg { width: 12px; height: 12px; }
 html:not([data-motion="off"]) .lp-demo__toggle:hover .lp-demo__icon { background: color-mix(in oklab, var(--ink) 8%, transparent); }
-/* 기능 버튼: 옅은 판 위의 버튼 열 개를 다섯 개씩 두 줄로. 지금 기능은 떠오른 흰 칸이 되고, 아래 막대가 그 장면만큼 차올라요 */
-.lp-demo__chapters { display: grid; grid-template-columns: repeat(5, auto); gap: var(--s-1); margin-top: var(--s-7);
+/* 기능 버튼: 옅은 판 위의 버튼 열두 개를 여섯 개씩 두 줄로(좁으면 네 개씩 세 줄). 지금 기능은 떠오른 흰 칸이 되고, 아래 막대가 그 장면만큼 차올라요 */
+.lp-demo__chapters { display: grid; grid-template-columns: repeat(6, auto); gap: var(--s-1); margin-top: var(--s-7);
   justify-self: center; max-width: 100%;
   padding: var(--s-1); border-radius: var(--r-lg); background: color-mix(in oklab, var(--ink) 6%, var(--bg)); border: 1px solid var(--line); }
 .lp-chip { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--s-4);
@@ -146,6 +146,7 @@ html:not([data-motion="off"]) .lp-chip:hover { color: var(--ink); }
 @media (min-width: 640px) {
   .lp-chip { border-radius: var(--r-md); }
 }
+@media (max-width: 1023px) { .lp-demo__chapters { grid-template-columns: repeat(4, auto); } }
 @media (max-width: 639px) {
   .lp-demo { margin-top: var(--s-6); }
   .lp-demo__chapters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border-radius: var(--r-lg); margin-top: var(--s-6); }
