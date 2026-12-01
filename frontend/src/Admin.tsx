@@ -228,6 +228,22 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
   }, [])
   useEffect(load, [load])
 
+  // 실시간: 비공개 채널 admin의 "바뀌었어요" 신호(웹소켓)를 받으면 숫자를 다시 받아요. 신호에는 내용이 없어요.
+  // 몰려오는 신호는 1.5초 모아서 한 번만 불러요. 끊겼다 다시 이어지면 그 사이 놓친 것까지 한 번 불러요.
+  const [live, setLive] = useState<'on' | 'off'>()
+  const ready = !!stats && !needsCode
+  useEffect(() => {
+    if (!ready) return
+    let timer: number | undefined
+    const channel = supabase.channel('admin', { config: { private: true } })
+      .on('broadcast', { event: 'changed' }, () => { window.clearTimeout(timer); timer = window.setTimeout(load, 1500) })
+    void supabase.realtime.setAuth().then(() => channel.subscribe(status => {
+      if (status === 'SUBSCRIBED') { setLive(on => { if (on === 'off') load(); return 'on' }) }
+      else if (status !== 'CLOSED') setLive('off')
+    }))
+    return () => { window.clearTimeout(timer); void supabase.removeChannel(channel) }
+  }, [ready, load])
+
   async function logout() {
     await api.logout().catch(() => undefined)
     onLogout()
@@ -261,10 +277,13 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
             <h1>운영 현황</h1>
             <p className="admin-card__sub">메모 내용은 이 화면에 오지 않아요. 숫자 칸과 막대를 누르면 회원 목록이 보여요.</p>
           </div>
-          {stats && !needsCode && (
+          {stats && !needsCode && (<div className="admin__actions">
+            <span className="sync" role="status" data-offline={live === 'off' || undefined}>
+              {live === 'on' ? '실시간으로 바뀌어요' : live === 'off' ? '실시간 연결이 끊겨 다시 잇는 중' : ''}
+            </span>
             <button type="button" className="btn btn--secondary btn--sm" onClick={load}
                     title={loadedAt && `${loadedAt.toLocaleTimeString('ko-KR')}에 불러옴`}>숫자 새로 불러오기</button>
-          )}
+          </div>)}
         </div>
 
         {needsCode ? <SecondStep onDone={load} />

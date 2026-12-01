@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { admin, anon, CAPTCHA, enrollTotp, fails, newUser, ok, PASSWORD, totp } from './helpers'
 
@@ -85,4 +86,47 @@ describe('관리자 합계', () => {
     await enrollTotp(me.db)
     expect(await fails(me.db.rpc('admin_stats'))).toContain('관리자만')
   })
+})
+
+describe('관리자 실시간 신호', () => {
+  /** 비공개 채널 admin에 들어가 'changed' 신호를 기다려요. 들어가지 못하면 그 상태를 돌려줘요. */
+  async function listen(db: SupabaseClient) {
+    await db.realtime.setAuth()
+    let signals = 0
+    const payloads: unknown[] = []
+    const channel = db.channel('admin', { config: { private: true } }).on('broadcast', { event: 'changed' }, m => { signals++; payloads.push(m.payload) })
+    const status = await Promise.race([
+      new Promise<string>(resolve => channel.subscribe(s => { if (s !== 'CLOSED') resolve(s) })),
+      new Promise<string>(resolve => setTimeout(() => resolve('NO_ANSWER'), 5000)),
+    ])
+    return { status, payloads, count: () => signals, close: () => db.removeChannel(channel) }
+  }
+  const until = async (ok: () => boolean) => { for (let i = 0; i < 50 && !ok(); i++) await new Promise(r => setTimeout(r, 100)) }
+
+  it('aal2 관리자만 신호를 받고, 신호에는 내용이 없다', async () => {
+    const boss = await newUser()
+    await ok(admin.from('admins').insert({ user_id: boss.id }))
+    await enrollTotp(boss.db)
+    const me = await newUser()
+
+    const boss_ = await listen(boss.db)
+    expect(boss_.status).toBe('SUBSCRIBED')
+    const me_ = await listen(me.db)
+    expect(me_.status).not.toBe('SUBSCRIBED')
+    // 관리자라도 인증 앱 코드를 넣기 전(aal1)에는 못 들어와요.
+    const half = await newUser()
+    await ok(admin.from('admins').insert({ user_id: half.id }))
+    const half_ = await listen(half.db)
+    expect(half_.status).not.toBe('SUBSCRIBED')
+
+    await ok(me.db.rpc('save_memo', { p_id: null, p_section_id: null, p_title: '비밀', p_html: '<p>비밀</p>', p_text: '비밀' }))
+    await until(() => boss_.count() > 0)
+    expect(boss_.count()).toBeGreaterThan(0)
+    // 관리자가 아니면 채널에 들어가도 신호가 오지 않아요.
+    expect(me_.count()).toBe(0)
+    // 신호에는 메모 내용이 없어요(Realtime이 붙이는 id뿐).
+    expect(JSON.stringify(boss_.payloads)).not.toContain('비밀')
+    await half_.close()
+    await Promise.all([boss_.close(), me_.close()])
+  }, 20_000)
 })
