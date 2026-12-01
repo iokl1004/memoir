@@ -12,6 +12,11 @@ type Stats = {
 
 /** 회원 목록 창이 보여줄 것. filter는 admin_users()의 p_filter예요. */
 type ListQuery = { title: string; filter: 'all' | 'active_1d' | 'active_7d' | 'day' | 'images' | 'data'; day?: string }
+type Inquiry = {
+  id: number; email: string; member: boolean; status: 'open' | 'done'; created_at: string; updated_at: string
+  first_body: string; last_body: string; last_from_admin: boolean; messages: number
+}
+type InquiryMessage = { id: number; from_admin: boolean; body: string; created_at: string }
 type Member = { email: string; joined_at: string; last_write: string | null; memos: number; data_bytes: number; image_bytes: number }
 
 // Supabase 무료 요금제의 한도예요.
@@ -149,6 +154,82 @@ function SecondStep({ onDone }: { onDone: () => void }) {
   )
 }
 
+/** 문의 하나의 글들. 처리 완료로 표시하거나 다시 열 수 있어요. version이 바뀌면(실시간 신호) 다시 받아요. */
+function InquiryThread({ inquiry, version, onClose, onChanged }: {
+  inquiry: Inquiry; version: number; onClose: () => void; onChanged: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [rows, setRows] = useState<InquiryMessage[]>()
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    const dialog = ref.current
+    if (dialog && !dialog.open) dialog.showModal()
+  }, [])
+  useEffect(() => {
+    supabase.rpc('admin_inquiry', { p_id: inquiry.id }).then(({ data, error }) => {
+      if (error) setError('문의를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+      else setRows(data as InquiryMessage[])
+    })
+  }, [inquiry.id, version])
+
+  async function toggle() {
+    const { error } = await supabase.rpc('admin_set_inquiry_status', { p_id: inquiry.id, p_status: inquiry.status === 'open' ? 'done' : 'open' })
+    if (error) setError('상태를 바꾸지 못했어요.')
+    else onChanged()
+  }
+
+  return (
+    <dialog ref={ref} className="dialog admin-list admin-thread" aria-labelledby="thread-title"
+            onCancel={e => { e.preventDefault(); onClose() }}
+            onClick={e => { if (e.target === ref.current) onClose() }}>
+      <div className="account__head">
+        <h2 id="thread-title" className="dialog__title">{inquiry.email}</h2>
+        <button type="button" className="textbtn" onClick={onClose}>닫기</button>
+      </div>
+      <p className="admin-card__sub">{inquiry.member ? '회원' : '가입하지 않은 사람'} · {when(inquiry.created_at)}에 보냄</p>
+      {error ? <p className="admin__error" role="alert">{error}</p>
+        : !rows ? <p className="admin-card__sub" role="status">불러오는 중</p>
+        : <ol className="admin-thread__messages">{rows.map(m => (
+            <li key={m.id} data-admin={m.from_admin || undefined}>
+              <p className="admin-thread__who">{m.from_admin ? '운영자' : '보낸 사람'} · {when(m.created_at)}</p>
+              <p className="admin-thread__body">{m.body}</p>
+            </li>
+          ))}</ol>}
+      <div className="btn-row">
+        <button type="button" className="btn btn--secondary btn--sm" onClick={toggle}>
+          {inquiry.status === 'open' ? '처리 완료로 표시' : '다시 열기'}
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
+function Inquiries({ rows, onOpen }: { rows: Inquiry[]; onOpen: (q: Inquiry) => void }) {
+  const open = rows.filter(r => r.status === 'open').length
+  return (
+    <section className="card m-nolift admin-card" aria-labelledby="inquiries-title">
+      <div className="admin-card__head">
+        <h2 id="inquiries-title">받은 문의</h2>
+        <p className="admin-card__sub">답을 기다리는 문의 {num(open)}개 · 모두 {num(rows.length)}개</p>
+      </div>
+      {rows.length === 0 ? <p className="admin-card__sub">아직 받은 문의가 없어요.</p> : (
+        <ul className="admin-inquiries">{rows.map(r => (
+          <li key={r.id}>
+            <button type="button" className="admin-inquiry" data-done={r.status === 'done' || undefined} onClick={() => onOpen(r)}>
+              <span className="admin-inquiry__head">
+                <span className="admin-inquiry__email">{r.email}</span>
+                <span className="admin-card__sub">{r.member ? '회원' : '가입 전'} · {when(r.updated_at)}</span>
+              </span>
+              <span className="admin-inquiry__body">{r.last_from_admin ? `답장함: ${r.last_body}` : r.last_body}</span>
+              <span className="admin-card__sub">{r.status === 'done' ? '처리함' : r.last_from_admin ? '답장 보냄' : '답을 기다려요'} · 글 {num(r.messages)}개</span>
+            </button>
+          </li>
+        ))}</ul>
+      )}
+    </section>
+  )
+}
+
 function Meter({ label, used, limit, onOpen }: { label: string; used: number; limit: number; onOpen: () => void }) {
   const share = used / limit
   return (
@@ -215,6 +296,10 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
   const [loadedAt, setLoadedAt] = useState<Date>()
   const [list, setList] = useState<ListQuery>()
   const [needsCode, setNeedsCode] = useState(false)
+  const [inquiries, setInquiries] = useState<Inquiry[]>([])
+  const [thread, setThread] = useState<number>()
+  // 실시간 신호마다 올라가요. 열려 있는 문의 창이 이걸 보고 글을 다시 받아요.
+  const [version, setVersion] = useState(0)
 
   const load = useCallback(() => {
     supabase.rpc('admin_stats').then(({ data, error }) => {
@@ -224,6 +309,8 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
       setError(undefined)
       setStats(data as Stats)
       setLoadedAt(new Date())
+      setVersion(v => v + 1)
+      void supabase.rpc('admin_inquiries').then(({ data }) => { if (data) setInquiries(data as Inquiry[]) })
     })
   }, [])
   useEffect(load, [load])
@@ -309,6 +396,8 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
 
             <Signups counts={stats.signups} onOpen={setList} />
 
+            <Inquiries rows={inquiries} onOpen={q => setThread(q.id)} />
+
             <section className="card m-nolift admin-card" aria-labelledby="storage-title">
               <div className="admin-card__head">
                 <h2 id="storage-title">무료 한도</h2>
@@ -321,6 +410,10 @@ export default function Admin({ user, onLogout }: { user: User; onLogout: () => 
             </section>
           </>}
       </div></main>
+      {thread !== undefined && inquiries.some(q => q.id === thread) && (
+        <InquiryThread inquiry={inquiries.find(q => q.id === thread)!} version={version}
+                       onClose={() => setThread(undefined)} onChanged={load} />
+      )}
       {list && <MemberList key={JSON.stringify(list)} query={list} onClose={() => setList(undefined)} />}
     </div>
   )

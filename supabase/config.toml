@@ -112,7 +112,7 @@ enabled = true
 # Port to use for the email testing server web interface.
 port = 54324
 # Uncomment to expose additional ports for testing user applications that send emails.
-# smtp_port = 54325
+smtp_port = 54325
 # pop3_port = 54326
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
@@ -438,4 +438,8 @@ enabled = true
 
 # 매일 GitHub Actions가 부르는 청소 함수예요. 사용자 토큰 대신 CLEANUP_SECRET으로 확인해요.
 [functions.cleanup-images]
+verify_jwt = false
+
+# 가입하지 않은 사람도 문의를 보내요. 로그인은 함수 안에서 확인해요.
+[functions.send-inquiry]
 verify_jwt = false

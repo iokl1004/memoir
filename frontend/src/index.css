@@ -604,3 +604,30 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: auto; paddi
 .admin-mfa__secret { display: block; margin-top: var(--s-1); font-size: var(--t-small); color: var(--ink); letter-spacing: .08em; overflow-wrap: anywhere; user-select: all; }
 .admin-mfa h2 { font: 500 20px/1.3 var(--font-text); }
 .admin__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-4); }
+
+/* inquiry dialog: the account dialog's frame, a taller text box */
+.inquiry { width: min(100% - 2 * var(--s-5), 480px); }
+.inquiry__form { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); margin-top: var(--s-3); }
+.inquiry__form textarea { min-height: 140px; resize: vertical; }
+.inquiry__count { text-align: right; font-variant-numeric: tabular-nums; }
+.inquiry__done { display: grid; gap: var(--s-4); margin-top: var(--s-3); line-height: 1.6; }
+/* a footer action that opens a dialog: looks like the footer's links */
+.lp-footer-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.lp-footer-btn:hover { color: var(--action); }
+@media (max-width: 767px) { .lp-footer-btn { min-height: 44px; } }
+
+/* admin inquiries: one button per inquiry, open ones first; a thread dialog with the messages */
+.admin-inquiries { display: grid; gap: var(--s-2); }
+.admin-inquiry { width: 100%; display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); text-align: left; border: 1px solid var(--line); border-radius: var(--r-md, 12px); background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; transition: border-color var(--m-out, 120ms) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .admin-inquiry:hover { border-color: color-mix(in oklab, var(--ink) 32%, transparent); transition-duration: var(--m-in, 150ms); } }
+.admin-inquiry:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.admin-inquiry[data-done] { color: var(--muted); }
+.admin-inquiry__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); }
+.admin-inquiry__email { font-weight: 500; overflow-wrap: anywhere; }
+.admin-inquiry__body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; white-space: pre-line; }
+.admin-thread { width: min(100% - 2 * var(--s-5), 640px); }
+.admin-thread__messages { display: grid; gap: var(--s-3); margin: var(--s-4) 0; max-height: 50vh; overflow-y: auto; }
+.admin-thread__messages li { padding: var(--s-3) var(--s-4); border-radius: var(--r-md, 12px); background: var(--bg); border: 1px solid var(--line); }
+.admin-thread__messages li[data-admin] { background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
+.admin-thread__who { font-size: var(--t-small); color: var(--muted); }
+.admin-thread__body { margin-top: var(--s-1); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }

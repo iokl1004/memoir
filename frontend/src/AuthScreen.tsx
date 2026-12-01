@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type User } from './api'
 import { useCaptcha } from './captcha'
+import InquiryDialog from './InquiryDialog'
 import DesktopDownload, { isDesktopApp } from './DesktopDownload'
 import ThemeToggle from './ThemeToggle'
 import { AUTO_LOGIN_KEY, SAVED_EMAIL_KEY } from './supabase'
@@ -76,6 +77,7 @@ export default function AuthScreen({ onLogin, resetToken, initialMode = 'login' 
   const [busy, setBusy] = useState(false)
   const savedEmail = localStorage.getItem(SAVED_EMAIL_KEY) ?? ''
   const captcha = useCaptcha()
+  const [inquiry, setInquiry] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
   const confirmRef = useRef<HTMLInputElement>(null)
@@ -233,7 +235,9 @@ export default function AuthScreen({ onLogin, resetToken, initialMode = 'login' 
               <button type="button" className="textbtn" onClick={() => go('login')}>로그인하기</button></>
           )}
         </p>
+        <p className="auth__switch">궁금한 점이 있나요?{' '}<button type="button" className="textbtn" onClick={() => setInquiry(true)}>문의하기</button></p>
         {mode === 'login' && <DesktopDownload />}
+        {inquiry && <InquiryDialog onClose={() => setInquiry(false)} />}
       </div>
     </main>
   )

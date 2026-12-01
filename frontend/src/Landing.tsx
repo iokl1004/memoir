@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DOWNLOAD_URL } from './DesktopDownload'
+import InquiryDialog from './InquiryDialog'
 import ThemeToggle from './ThemeToggle'
 
 /* taste-skill deal: kind software | palette soot-pale-lime (the app's own: a near-black ground keeps long writing
@@ -201,9 +202,10 @@ function Arrow() {
  * 소개 화면. 로그인하지 않은 사람은 /에서, 로그인한 사람은 /about에서 봐요.
  * 로그인했으면 가입 버튼 대신 "메모로 가기"를 보여요. 로그인과 가입은 /login에서 해요.
  */
-export default function Landing({ signedIn = false }: { signedIn?: boolean }) {
+export default function Landing({ signedIn = false, email }: { signedIn?: boolean; email?: string }) {
   const action = signedIn ? { href: '/', label: '메모로 가기' } : { href: SIGNUP, label: MAIN_ACTION }
   const [ready, setReady] = useState(false)
+  const [inquiry, setInquiry] = useState(false)
 
   useEffect(() => {
     const html = document.documentElement
@@ -441,7 +443,7 @@ export default function Landing({ signedIn = false }: { signedIn?: boolean }) {
                 <p className="footer__lede">섹션별 메모와 검색</p>
               </div>
               <div className="span-2 footer__col"><h3>둘러보기</h3><ul><li><a href="#features">기능</a></li><li><a href="#offline">오프라인</a></li><li><a href="#faq">질문</a></li></ul></div>
-              <div className="span-2 footer__col"><h3>계정</h3><ul><li>{signedIn ? <a href="/">메모로 가기</a> : <a href="/login">로그인</a>}</li></ul></div>
+              <div className="span-2 footer__col"><h3>계정</h3><ul><li>{signedIn ? <a href="/">메모로 가기</a> : <a href="/login">로그인</a>}</li><li><button type="button" className="lp-footer-btn" onClick={() => setInquiry(true)}>문의하기</button></li></ul></div>
               <div className="span-2 footer__col"><h3>PC 앱</h3><ul><li><a href={DOWNLOAD_URL}>Windows 설치 파일</a></li></ul></div>
               <div className="span-2 footer__col"><h3>소스 코드</h3><ul><li><a href="https://github.com/iokl1004/memoir">GitHub 저장소</a></li></ul></div>
             </div>
@@ -452,6 +454,7 @@ export default function Landing({ signedIn = false }: { signedIn?: boolean }) {
           </div>
         </div>
       </footer>
+      {inquiry && <InquiryDialog email={email} onClose={() => setInquiry(false)} />}
     </>
   )
 }

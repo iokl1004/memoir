@@ -75,7 +75,7 @@ export default function App() {
       {user === undefined
         ? <p className="boot" role="status">불러오는 중</p>
         : about
-          ? <Suspense fallback={null}><Landing signedIn={user !== null} /></Suspense>
+          ? <Suspense fallback={null}><Landing signedIn={user !== null} email={user?.email} /></Suspense>
         : user === null
           ? showLogin
             ? <AuthScreen resetToken={resetToken} initialMode={signup ? 'signup' : 'login'}

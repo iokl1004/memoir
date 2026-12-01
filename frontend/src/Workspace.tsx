@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import AccountDialog from './AccountDialog'
+import InquiryDialog from './InquiryDialog'
 import { api, ApiError, type MemoFilter, type MemoSort, type MemoSummary, type Section, type User } from './api'
 import { useConfirm } from './confirm'
 import { isDemo } from './demo'
@@ -76,6 +77,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
   const narrow = useMediaQuery('(max-width: 1099px)')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [inquiryOpen, setInquiryOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const drawer = narrow && drawerOpen
 
@@ -436,6 +438,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
           </> : <>
             <span className="topbar__email">{user.email}</span>
             <a className="textbtn" href="/about">소개</a>
+            <button type="button" className="textbtn" onClick={() => setInquiryOpen(true)}>문의</button>
             <button type="button" className="textbtn" onClick={() => setAccountOpen(true)}>계정</button>
             <button type="button" className="textbtn" onClick={logout}>로그아웃</button>
           </>}
@@ -666,6 +669,7 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
         )}
       </div>
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {inquiryOpen && <InquiryDialog email={user.email} onClose={() => setInquiryOpen(false)} />}
       {accountOpen && (
         <AccountDialog user={user} onClose={() => setAccountOpen(false)} onDeleted={onLogout} />
       )}
