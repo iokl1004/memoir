@@ -643,3 +643,14 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: auto; paddi
 /* a dot on the top bar's "문의" when the operator has replied */
 .inquiry-btn[data-unread]::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 4px; vertical-align: super; border-radius: 50%; background: var(--accent); }
 .admin-thread__reply { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); }
+
+/* inquiry status chip: waiting (outlined), answered (accent), solved (muted) */
+.status-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--s-2); border-radius: 999px; font-size: var(--t-small); font-weight: 500; white-space: nowrap; border: 1px solid var(--line-strong); color: var(--ink); background: var(--surface); }
+.status-chip[data-tone="answered"] { border-color: transparent; background: color-mix(in oklab, var(--accent) 22%, var(--surface)); }
+.status-chip[data-tone="done"] { border-color: transparent; background: color-mix(in oklab, var(--ink) 10%, var(--surface)); color: var(--muted); }
+.inquiry-no { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; }
+.admin-thread__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+
+/* guest inquiry page (/inquiry): the login panel, a bit wider for the conversation */
+.guest-inquiry__panel { width: min(100%, 560px); }
+.guest-inquiry .brand { text-decoration: none; color: var(--ink); }

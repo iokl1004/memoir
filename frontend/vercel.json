@@ -4,7 +4,8 @@
     { "source": "/login", "destination": "/index.html" },
     { "source": "/demo", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
-    { "source": "/about", "destination": "/index.html" }
+    { "source": "/about", "destination": "/index.html" },
+    { "source": "/inquiry", "destination": "/index.html" }
   ],
   "headers": [
     {

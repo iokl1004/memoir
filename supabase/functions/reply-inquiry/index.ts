@@ -2,8 +2,7 @@
 // 답장은 문의 대화에 저장하고(회원은 바로 보여요), 문의한 사람의 이메일로도 보내요.
 import { admin, cors, currentUser, fail, json } from '../_shared/common.ts'
 import { sendMail } from '../_shared/mail.ts'
-
-const SITE = Deno.env.get('SITE_URL') ?? 'https://memoir-note.vercel.app'
+import { guestKeyOf, guestLink, SITE } from '../_shared/inquiry.ts'
 
 /** getUser로 확인된 토큰의 aal(1단계/2단계). */
 function aal(req: Request): string | undefined {
@@ -35,12 +34,16 @@ Deno.serve(async req => {
   const { error } = await admin.from('inquiry_messages').insert({ inquiry_id: inquiry.id, from_admin: true, body })
   if (error) return fail(500, '답장을 저장하지 못했어요.')
 
+  // 비회원은 메일에 바로 답장하면 운영자 화면에 남지 않아서, 대화를 보고 이어 쓸 링크를 넣어요.
+  const more = inquiry.user_id
+    ? `memoir에 로그인한 뒤 위쪽의 "문의"에서 대화를 보고 이어서 쓸 수 있어요.\n${SITE}`
+    : `아래 링크에서 대화를 보고 이어서 쓸 수 있어요.\n${guestLink(inquiry.id, await guestKeyOf(inquiry.id))}\n\n`
+      + '이 메일에 바로 답장하면 운영자 화면에 남지 않아요. 위 링크에서 이어서 써 주세요.\n'
+      + '링크는 이 문의만 열 수 있어요. 다른 사람에게 전달하지 마세요.'
   const mailed = await sendMail({
     to: inquiry.email,
-    subject: '[memoir] 문의에 답장이 왔어요',
-    text: `${body}\n\n──\n${inquiry.user_id
-      ? `memoir에 로그인한 뒤 위쪽의 "문의"에서 대화를 이어 갈 수 있어요.\n${SITE}`
-      : '이 메일에 답장하면 운영자에게 전해져요.'}`,
+    subject: `[memoir] 문의 #${inquiry.id}에 답장이 왔어요`,
+    text: `${body}\n\n──\n${more}`,
   })
   return json({ ok: true, mailed })
 })

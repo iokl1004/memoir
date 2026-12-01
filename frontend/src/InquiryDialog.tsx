@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from './api'
 import { useCaptcha } from './captcha'
-import type { useMyInquiries } from './inquiries'
+import { inquiryStatus, type MyMessage, type useMyInquiries } from './inquiries'
 
 const MAX = 2000
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -41,7 +41,7 @@ export default function InquiryDialog({ email, mine, onClose }: {
             onCancel={e => { e.preventDefault(); onClose() }}
             onClick={e => { if (e.target === ref.current) onClose() }}>
       <div className="account__head">
-        <h2 id="inquiry-title" className="dialog__title">{thread ? '문의 대화' : view === 'list' ? '내 문의' : '문의하기'}</h2>
+        <h2 id="inquiry-title" className="dialog__title">{thread ? `문의 #${thread.id}` : view === 'list' ? '내 문의' : '문의하기'}</h2>
         <button type="button" className="collapse-btn" onClick={onClose}>
           <span aria-hidden="true">✕</span><span className="sr-only">문의 창 닫기</span>
         </button>
@@ -54,30 +54,28 @@ export default function InquiryDialog({ email, mine, onClose }: {
       {sentTo ? (
         <div className="inquiry__done" role="status">
           <p>문의를 보냈어요. 답장은 <strong className="auth__email">{sentTo}</strong>(으)로 보내 드릴게요.</p>
+          <p className="account__note">방금 보낸 접수 메일에 문의 번호와 링크가 있어요. 그 링크에서 대화를 보고 이어서 쓸 수 있어요.</p>
           <button type="button" className="btn btn--primary auth__submit" onClick={onClose}>닫기</button>
         </div>
       ) : thread ? (
         <>
-          <ol ref={listRef} className="inquiry__messages" aria-live="polite">{thread.messages.map(m => (
-            <li key={m.id} data-admin={m.from_admin || undefined}>
-              <p className="inquiry__who">{m.from_admin ? '운영자' : '나'} · {when(m.created_at)}</p>
-              <p className="inquiry__body">{m.body}</p>
-            </li>
-          ))}</ol>
+          <Conversation listRef={listRef} status={thread.status} createdAt={thread.created_at} messages={thread.messages} />
           <Compose label="이어서 쓰기" submitLabel="보내기"
                    send={async body => { await api.continueInquiry(thread.id, body); await mine!.refresh() }} />
         </>
       ) : view === 'list' && mine ? (
         <>
           <ul className="inquiry__list">{mine.rows.map(q => {
-            const last = q.messages.at(-1)
+            const status = inquiryStatus(q.status, q.messages.at(-1)?.from_admin)
             return (
               <li key={q.id}>
                 <button type="button" className="admin-inquiry" onClick={() => setView(q.id)}>
-                  <span className="admin-inquiry__body">{q.messages[0]?.body}</span>
-                  <span className="field__hint">
-                    {last?.from_admin ? '운영자가 답장했어요' : q.status === 'done' ? '처리됐어요' : '답을 기다려요'} · {when(q.updated_at)}
+                  <span className="admin-inquiry__head">
+                    <span className="inquiry-no">문의 #{q.id}</span>
+                    <span className="status-chip" data-tone={status.tone}>{status.label}</span>
                   </span>
+                  <span className="admin-inquiry__body">{q.messages[0]?.body}</span>
+                  <span className="field__hint">{when(q.updated_at)}</span>
                 </button>
               </li>
             )
@@ -92,6 +90,27 @@ export default function InquiryDialog({ email, mine, onClose }: {
         }} />
       )}
     </dialog>
+  )
+}
+
+/** 문의 상태와 대화 글들. 회원의 문의 창과 비회원 링크 화면이 같이 써요. */
+export function Conversation({ status, createdAt, messages, listRef }: {
+  status: 'open' | 'done'; createdAt: string; messages: MyMessage[]; listRef?: React.Ref<HTMLOListElement>
+}) {
+  const s = inquiryStatus(status, messages.at(-1)?.from_admin)
+  return (
+    <>
+      <p className="admin-thread__meta">
+        <span className="status-chip" data-tone={s.tone}>{s.label}</span>
+        <span className="field__hint">{when(createdAt)}에 보냄</span>
+      </p>
+      <ol ref={listRef} className="inquiry__messages" aria-live="polite">{messages.map(m => (
+        <li key={m.id} data-admin={m.from_admin || undefined}>
+          <p className="inquiry__who">{m.from_admin ? '운영자' : '나'} · {when(m.created_at)}</p>
+          <p className="inquiry__body">{m.body}</p>
+        </li>
+      ))}</ol>
+    </>
   )
 }
 
@@ -130,7 +149,7 @@ function NewInquiry({ email, onSent }: { email?: string; onSent: (to: string, id
 }
 
 /** 글 쓰는 칸 하나와 보내기 버튼. 보내고 나면 칸을 비워요. */
-function Compose({ label, submitLabel, rows = 3, autoFocus = true, before, after, check, send }: {
+export function Compose({ label, submitLabel, rows = 3, autoFocus = true, before, after, check, send }: {
   label: string; submitLabel: string; rows?: number; autoFocus?: boolean
   before?: React.ReactNode; after?: React.ReactNode
   check?: (form: FormData) => boolean

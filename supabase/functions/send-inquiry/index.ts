@@ -3,9 +3,9 @@
 // 저장한 뒤 관리자 메일로 알림을 보내요(관리자 주소는 비밀 값 ADMIN_EMAIL에만 있어요).
 import { admin, cors, currentUser, fail, json } from '../_shared/common.ts'
 import { sendMail } from '../_shared/mail.ts'
+import { guestLink, newGuestKey, SITE } from '../_shared/inquiry.ts'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const SITE = Deno.env.get('SITE_URL') ?? 'https://memoir-note.vercel.app'
 const hourAgo = () => new Date(Date.now() - 3600_000).toISOString()
 
 /** 최근 한 시간 동안 보낸 문의 수 */
@@ -29,12 +29,12 @@ async function human(token: unknown, ip: string | null): Promise<boolean> {
   return res.ok && (await res.json()).success === true
 }
 
-async function notifyAdmin(email: string, member: boolean, body: string, followUp: boolean) {
+async function notifyAdmin(id: number, email: string, member: boolean, body: string, followUp: boolean) {
   const to = Deno.env.get('ADMIN_EMAIL')
   if (!to) return
   await sendMail({
     to, replyTo: email,
-    subject: `[memoir] ${followUp ? '문의에 새 글' : '새 문의'} (${member ? '회원' : '가입 전'})`,
+    subject: `[memoir] ${followUp ? `문의 #${id}에 새 글` : `새 문의 #${id}`} (${member ? '회원' : '가입 전'})`,
     text: `보낸 사람: ${email}${member ? ' (회원)' : ' (가입하지 않음)'}\n\n${body}\n\n관리자 화면에서 보기: ${SITE}/admin`,
   })
 }
@@ -59,7 +59,7 @@ Deno.serve(async req => {
     if ((count ?? 0) >= 20) return fail(429, '글을 많이 보냈어요. 한 시간 뒤에 다시 보내 주세요.')
     const { error } = await admin.from('inquiry_messages').insert({ inquiry_id: mine.id, body })
     if (error) return fail(500, '글을 보내지 못했어요.')
-    await notifyAdmin(user.email ?? '', true, body, true)
+    await notifyAdmin(mine.id, user.email ?? '', true, body, true)
     return json({ ok: true })
   }
 
@@ -80,13 +80,26 @@ Deno.serve(async req => {
     return fail(500, '문의를 보내지 못했어요.')
   }
 
-  const { data: inquiry, error } = await admin.from('inquiries').insert({ user_id: user?.id ?? null, email }).select('id').single()
+  // 비회원 문의는 대화를 보고 이어 쓸 링크의 열쇠를 함께 만들어요.
+  const guestKey = user ? null : newGuestKey()
+  const { data: inquiry, error } = await admin.from('inquiries').insert({ user_id: user?.id ?? null, email, guest_key: guestKey }).select('id').single()
   if (error) return fail(500, '문의를 보내지 못했어요.')
   const { error: msgError } = await admin.from('inquiry_messages').insert({ inquiry_id: inquiry.id, body })
   if (msgError) {
     await admin.from('inquiries').delete().eq('id', inquiry.id)
     return fail(500, '문의를 보내지 못했어요.')
   }
-  await notifyAdmin(email, !!user, body, false)
+  await notifyAdmin(inquiry.id, email, !!user, body, false)
+  // 비회원에게는 접수 메일로 문의 번호와 링크를 보내요(회원은 메모 화면의 "문의"에서 봐요).
+  if (guestKey) {
+    await sendMail({
+      to: email,
+      subject: `[memoir] 문의를 받았어요 (#${inquiry.id})`,
+      text: '문의를 잘 받았어요. 운영자가 읽고 답장해 드릴게요.\n\n'
+        + `문의 내용과 답장은 아래 링크에서 보고, 이어서 쓸 수 있어요.\n${guestLink(inquiry.id, guestKey)}\n\n`
+        + '이 메일에 바로 답장하면 운영자 화면에 남지 않아요. 위 링크에서 이어서 써 주세요.\n'
+        + `링크는 이 문의만 열 수 있어요. 다른 사람에게 전달하지 마세요.\n\n──\n${body}`,
+    })
+  }
   return json({ ok: true, inquiryId: inquiry.id })
 })

@@ -56,3 +56,9 @@ export function useMyInquiries(userId: string | undefined) {
 
   return { rows, refresh, unread: lastAdminId(rows) > seen, markSeen }
 }
+
+/** 문의 상태 이름(관리자 화면, 회원, 비회원 링크가 같게 써요). */
+export function inquiryStatus(status: 'open' | 'done', lastFromAdmin: boolean | undefined): { label: string; tone: 'wait' | 'answered' | 'done' } {
+  if (status === 'done') return { label: '해결됨', tone: 'done' }
+  return lastFromAdmin ? { label: '답변 완료', tone: 'answered' } : { label: '답변 대기', tone: 'wait' }
+}

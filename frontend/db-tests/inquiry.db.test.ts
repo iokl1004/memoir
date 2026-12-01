@@ -8,7 +8,7 @@ async function errorOf(r: { error: unknown }): Promise<{ status: number; message
 }
 
 /** 로컬 메일 확인 서버(Mailpit)에서 받은 사람과 내용으로 메일을 찾아요. */
-async function mails(text: string): Promise<{ To: { Address: string }[]; ReplyTo: { Address: string }[]; Subject: string }[]> {
+async function mails(text: string): Promise<{ ID: string; To: { Address: string }[]; ReplyTo: { Address: string }[]; Subject: string }[]> {
   for (let i = 0; i < 30; i++) {
     const res = await fetch(`http://127.0.0.1:54324/api/v1/search?query=${encodeURIComponent(`"${text}"`)}`)
     const found = (await res.json()).messages
@@ -29,9 +29,11 @@ describe('문의하기', () => {
     expect(await errorOf(await send(anon(), { body: '  ', email, captchaToken: CAPTCHA }))).toMatchObject({ status: 400 })
     expect((await send(anon(), { body: text, email, captchaToken: CAPTCHA })).error).toBeNull()
 
-    const [mail] = await mails(text)
-    expect(mail.To[0].Address).toBe('admin@memoir.test')
+    // 관리자 알림과, 비회원에게 가는 접수 메일(문의 번호와 링크) 두 통이 가요.
+    const found = await mails(text)
+    const mail = found.find(m => m.To[0].Address === 'admin@memoir.test')!
     expect(mail.ReplyTo[0].Address).toBe(email)
+    expect(found.some(m => m.To[0].Address === email)).toBe(true)
     // 같은 이메일은 한 시간에 3번까지예요.
     for (let i = 0; i < 2; i++) expect((await send(anon(), { body: `${i}`, email, captchaToken: CAPTCHA })).error).toBeNull()
     expect((await errorOf(await send(anon(), { body: '또', email, captchaToken: CAPTCHA }))).status).toBe(429)
@@ -124,4 +126,48 @@ describe('문의하기', () => {
     const [mail] = await mails(answer)
     expect(mail.To[0].Address).toBe(email)
   })
+
+  it('비회원은 접수·답장 메일의 링크로 대화를 보고 이어 쓴다. 열쇠가 틀리면 못 본다', async () => {
+    const email = `g${crypto.randomUUID().slice(0, 8)}@guest.test`
+    const text = `링크 문의 ${crypto.randomUUID()}`
+    const sent = await send(anon(), { body: text, email, captchaToken: CAPTCHA })
+    const id = (sent.data as { inquiryId: number }).inquiryId
+
+    // 접수 메일: 문의 번호와 링크
+    const receipt = (await mails(`문의를 받았어요 (#${id})`)).find(m => m.To[0].Address === email)!
+    expect(receipt).toBeTruthy()
+    const full = await (await fetch(`http://127.0.0.1:54324/api/v1/message/${receipt.ID}`)).json() as { Text: string }
+    const link = full.Text.match(/\/inquiry#id=(\d+)&k=([\w-]+)/)!
+    expect(Number(link[1])).toBe(id)
+    const key = link[2]
+
+    const guest = (body: Record<string, unknown>) => anon().functions.invoke<{ id: number; status: string; messages: { body: string; from_admin: boolean }[] }>('guest-inquiry', { body })
+    // 열쇠가 틀리거나, 다른 문의 번호면 못 봐요.
+    expect((await errorOf(await guest({ id, key: key.slice(0, -2) + 'xx' }))).status).toBe(404)
+    expect((await errorOf(await guest({ id: id + 999, key }))).status).toBe(404)
+    // 회원의 열쇠 칸은 회원도 못 읽어요.
+    const me = await newUser()
+    expect(await fails(me.db.from('inquiries').select('guest_key'))).toBeTruthy()
+
+    const seen = await guest({ id, key })
+    expect(seen.data).toMatchObject({ id, status: 'open', messages: [{ body: text, from_admin: false }] })
+
+    // 관리자 답장 메일에도 같은 링크가 들어가요.
+    const boss = await newUser()
+    await ok(admin.from('admins').insert({ user_id: boss.id }))
+    await enrollTotp(boss.db)
+    const answer = `링크 답장 ${crypto.randomUUID()}`
+    expect((await boss.db.functions.invoke('reply-inquiry', { body: { inquiryId: id, body: answer } })).error).toBeNull()
+    const [replyMail] = await mails(answer)
+    expect(replyMail.Subject).toBe(`[memoir] 문의 #${id}에 답장이 왔어요`)
+    const replyText = (await (await fetch(`http://127.0.0.1:54324/api/v1/message/${replyMail.ID}`)).json() as { Text: string }).Text
+    expect(replyText).toContain(`/inquiry#id=${id}&k=${key}`)
+
+    // 링크에서 이어 쓰면 관리자 화면에 들어가요.
+    const more = `이어 쓰기 ${crypto.randomUUID()}`
+    const after = await guest({ id, key, body: more })
+    expect(after.data!.messages.map(m => m.body)).toEqual([text, answer, more])
+    const rows = await ok<{ id: number; last_body: string; status: string }[]>(boss.db.rpc('admin_inquiries'))
+    expect(rows.find(r => r.id === id)).toMatchObject({ last_body: more, status: 'open' })
+  }, 30_000)
 })

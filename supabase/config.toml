@@ -443,3 +443,7 @@ verify_jwt = false
 # 가입하지 않은 사람도 문의를 보내요. 로그인은 함수 안에서 확인해요.
 [functions.send-inquiry]
 verify_jwt = false
+
+# 비회원 문의 링크(문의 번호와 열쇠로 확인해요)
+[functions.guest-inquiry]
+verify_jwt = false

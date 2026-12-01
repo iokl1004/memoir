@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, type User } from './api'
 import { supabase } from './supabase'
 import ThemeToggle from './ThemeToggle'
+import { inquiryStatus } from './inquiries'
 
 /** admin_stats()가 돌려주는 합계. 메모 내용이나 이메일은 없어요(이메일은 회원 목록에서만 받아요). */
 type Stats = {
@@ -204,10 +205,14 @@ function InquiryThread({ inquiry, version, onClose, onChanged }: {
             onCancel={e => { e.preventDefault(); onClose() }}
             onClick={e => { if (e.target === ref.current) onClose() }}>
       <div className="account__head">
-        <h2 id="thread-title" className="dialog__title">{inquiry.email}</h2>
+        <h2 id="thread-title" className="dialog__title">문의 #{inquiry.id}</h2>
         <button type="button" className="textbtn" onClick={onClose}>닫기</button>
       </div>
-      <p className="admin-card__sub">{inquiry.member ? '회원' : '가입하지 않은 사람'} · {when(inquiry.created_at)}에 보냄</p>
+      <p className="admin-thread__meta">
+        <StatusChip status={inquiry.status} lastFromAdmin={rows?.at(-1)?.from_admin ?? inquiry.last_from_admin} />
+        <span className="admin-inquiry__email">{inquiry.email}</span>
+        <span className="admin-card__sub">{inquiry.member ? '회원' : '가입하지 않은 사람'} · {when(inquiry.created_at)}에 보냄</span>
+      </p>
       {error ? <p className="admin__error" role="alert">{error}</p>
         : !rows ? <p className="admin-card__sub" role="status">불러오는 중</p>
         : <ol className="admin-thread__messages">{rows.map(m => (
@@ -222,7 +227,7 @@ function InquiryThread({ inquiry, version, onClose, onChanged }: {
           <textarea id="reply-body" name="body" rows={3} maxLength={2000}
                     aria-describedby="reply-hint" aria-invalid={!!replyError} />
           <p id="reply-hint" className={replyError ? 'field__error' : 'field__hint'}>
-            {replyError ?? (inquiry.member ? '회원에게는 바로 보이고, 메일로도 가요.' : '가입하지 않은 사람이라 메일로만 가요.')}
+            {replyError ?? (inquiry.member ? '회원에게는 바로 보이고, 메일로도 가요.' : '가입하지 않은 사람이라 메일로 가요. 메일의 링크에서 대화를 보고 이어 쓸 수 있어요.')}
           </p>
         </div>
         <div className="btn-row">
@@ -238,8 +243,13 @@ function InquiryThread({ inquiry, version, onClose, onChanged }: {
   )
 }
 
+function StatusChip({ status, lastFromAdmin }: { status: Inquiry['status']; lastFromAdmin?: boolean }) {
+  const s = inquiryStatus(status, lastFromAdmin)
+  return <span className="status-chip" data-tone={s.tone}>{s.label}</span>
+}
+
 function Inquiries({ rows, onOpen }: { rows: Inquiry[]; onOpen: (q: Inquiry) => void }) {
-  const open = rows.filter(r => r.status === 'open').length
+  const open = rows.filter(r => inquiryStatus(r.status, r.last_from_admin).tone === 'wait').length
   return (
     <section className="card m-nolift admin-card" aria-labelledby="inquiries-title">
       <div className="admin-card__head">
@@ -251,11 +261,11 @@ function Inquiries({ rows, onOpen }: { rows: Inquiry[]; onOpen: (q: Inquiry) => 
           <li key={r.id}>
             <button type="button" className="admin-inquiry" data-done={r.status === 'done' || undefined} onClick={() => onOpen(r)}>
               <span className="admin-inquiry__head">
-                <span className="admin-inquiry__email">{r.email}</span>
-                <span className="admin-card__sub">{r.member ? '회원' : '가입 전'} · {when(r.updated_at)}</span>
+                <span className="admin-inquiry__email"><span className="inquiry-no">#{r.id}</span> {r.email}</span>
+                <StatusChip status={r.status} lastFromAdmin={r.last_from_admin} />
               </span>
               <span className="admin-inquiry__body">{r.last_from_admin ? `답장함: ${r.last_body}` : r.last_body}</span>
-              <span className="admin-card__sub">{r.status === 'done' ? '처리함' : r.last_from_admin ? '답장 보냄' : '답을 기다려요'} · 글 {num(r.messages)}개</span>
+              <span className="admin-card__sub">{r.member ? '회원' : '가입 전'} · {when(r.updated_at)} · 글 {num(r.messages)}개</span>
             </button>
           </li>
         ))}</ul>

@@ -218,6 +218,10 @@ export const api = {
   /** 문의 보내기. 가입하지 않은 사람은 답장 받을 이메일과 캡차 토큰을 함께 보내요. */
   sendInquiry: async (body: string, guest?: { email: string; captchaToken: string }) =>
     (await fn<{ inquiryId: number }>('send-inquiry', { body, ...guest })).inquiryId,
+  /** 비회원 문의 링크: 문의 번호와 열쇠로 대화를 받고, body가 있으면 이어서 써요. */
+  guestInquiry: (id: number, key: string, body?: string) =>
+    fn<{ id: number; email: string; status: 'open' | 'done'; created_at: string; messages: { id: number; from_admin: boolean; body: string; created_at: string }[] }>(
+      'guest-inquiry', body === undefined ? { id, key } : { id, key, body }),
   /** 내 문의의 대화에 이어서 써요(회원만). */
   continueInquiry: async (inquiryId: number, body: string) => {
     await fn('send-inquiry', { body, inquiryId })
