@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
+import { supabase } from './supabase'
 import { Compose, Conversation } from './InquiryDialog'
 import type { MyMessage } from './inquiries'
 import ThemeToggle from './ThemeToggle'
@@ -16,8 +17,14 @@ function readLink(): { id: number; key: string } | null {
 
 /**
  * 비회원 문의 화면(/inquiry). 접수·답장 메일의 링크로 들어와 대화를 보고 이어서 써요.
- * 실시간 연결은 없어서, 보고 있는 동안 30초마다 새 답장이 있는지 확인해요.
+ * 운영자가 답장하면 웹소켓 신호(공개 채널 guest:<열쇠의 SHA-256>, 내용 없음)를 받아 바로 다시 읽어요.
+ * 실시간 연결이 안 될 때를 위해, 보고 있는 동안 30초마다 한 번씩도 확인해요.
  */
+async function channelName(key: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
+  return `guest:${[...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')}`
+}
+
 export default function GuestInquiry() {
   const [link] = useState(readLink)
   const [thread, setThread] = useState<Thread>()
@@ -40,8 +47,30 @@ export default function GuestInquiry() {
   useEffect(() => {
     if (!link) return
     load().catch(e => setError(e instanceof ApiError ? e.message : '문의를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'))
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load().catch(() => undefined) }, 30_000)
-    return () => window.clearInterval(timer)
+    const refresh = () => { void load().catch(() => undefined) }
+    // 웹소켓이 조용히 끊길 수도 있어서(오래 숨겨 둔 탭), 연결과 상관없이 30초마다 한 번, 탭으로 돌아오면 바로 확인해요.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') refresh() }, 30_000)
+    const back = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', back)
+    // 화면이 거둬진 뒤에 채널을 만들지 않게, 만들기 직전에 확인해요(개발 모드는 화면을 두 번 그려요).
+    let stale = false
+    let joined = false
+    let channel: ReturnType<typeof supabase.channel> | undefined
+    void channelName(link.key).then(name => {
+      if (stale) return
+      channel = supabase.channel(name)
+        .on('broadcast', { event: 'changed' }, refresh)
+        .subscribe(status => {
+          // 끊겼다 다시 이어지면 그 사이 온 답장도 받아요.
+          if (status === 'SUBSCRIBED') { if (joined) refresh(); joined = true }
+        })
+    })
+    return () => {
+      stale = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', back)
+      if (channel) void supabase.removeChannel(channel)
+    }
   }, [link, load])
 
   const lastId = thread?.messages.at(-1)?.id

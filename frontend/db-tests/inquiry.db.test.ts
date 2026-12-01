@@ -29,11 +29,9 @@ describe('문의하기', () => {
     expect(await errorOf(await send(anon(), { body: '  ', email, captchaToken: CAPTCHA }))).toMatchObject({ status: 400 })
     expect((await send(anon(), { body: text, email, captchaToken: CAPTCHA })).error).toBeNull()
 
-    // 관리자 알림과, 비회원에게 가는 접수 메일(문의 번호와 링크) 두 통이 가요.
-    const found = await mails(text)
-    const mail = found.find(m => m.To[0].Address === 'admin@memoir.test')!
+    const [mail] = await mails(text)
+    expect(mail.To[0].Address).toBe('admin@memoir.test')
     expect(mail.ReplyTo[0].Address).toBe(email)
-    expect(found.some(m => m.To[0].Address === email)).toBe(true)
     // 같은 이메일은 한 시간에 3번까지예요.
     for (let i = 0; i < 2; i++) expect((await send(anon(), { body: `${i}`, email, captchaToken: CAPTCHA })).error).toBeNull()
     expect((await errorOf(await send(anon(), { body: '또', email, captchaToken: CAPTCHA }))).status).toBe(429)
@@ -139,6 +137,8 @@ describe('문의하기', () => {
     const full = await (await fetch(`http://127.0.0.1:54324/api/v1/message/${receipt.ID}`)).json() as { Text: string }
     const link = full.Text.match(/\/inquiry#id=(\d+)&k=([\w-]+)/)!
     expect(Number(link[1])).toBe(id)
+    // 적은 이메일이 그 사람 것인지 모르니, 접수 메일에는 적은 내용을 싣지 않아요.
+    expect(full.Text).not.toContain(text)
     const key = link[2]
 
     const guest = (body: Record<string, unknown>) => anon().functions.invoke<{ id: number; status: string; messages: { body: string; from_admin: boolean }[] }>('guest-inquiry', { body })
@@ -169,5 +169,36 @@ describe('문의하기', () => {
     expect(after.data!.messages.map(m => m.body)).toEqual([text, answer, more])
     const rows = await ok<{ id: number; last_body: string; status: string }[]>(boss.db.rpc('admin_inquiries'))
     expect(rows.find(r => r.id === id)).toMatchObject({ last_body: more, status: 'open' })
+  }, 30_000)
+
+  it('비회원 링크 화면은 열쇠로 만든 채널에서 새 답장 신호를 받는다', async () => {
+    const email = `g${crypto.randomUUID().slice(0, 8)}@guest.test`
+    const sent = await send(anon(), { body: '실시간 비회원', email, captchaToken: CAPTCHA })
+    const id = (sent.data as { inquiryId: number }).inquiryId
+    const receipt = (await mails(`문의를 받았어요 (#${id})`)).find(m => m.To[0].Address === email)!
+    const full = await (await fetch(`http://127.0.0.1:54324/api/v1/message/${receipt.ID}`)).json() as { Text: string }
+    const key = full.Text.match(/k=([\w-]+)/)![1]
+    const hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('')
+
+    let right = 0
+    let wrong = 0
+    const listen = async (topic: string, on: () => void) => {
+      const c = anon()
+      const ch = c.channel(topic).on('broadcast', { event: 'changed' }, on)
+      await new Promise<void>(resolve => ch.subscribe(st => { if (st === 'SUBSCRIBED') resolve() }))
+      return c
+    }
+    const a = await listen(`guest:${await hex(key)}`, () => { right++ })
+    const b = await listen(`guest:${await hex(key + 'x')}`, () => { wrong++ })
+
+    const boss = await newUser()
+    await ok(admin.from('admins').insert({ user_id: boss.id }))
+    await enrollTotp(boss.db)
+    expect((await boss.db.functions.invoke('reply-inquiry', { body: { inquiryId: id, body: '바로 보이나요' } })).error).toBeNull()
+    for (let i = 0; i < 50 && right === 0; i++) await new Promise(r => setTimeout(r, 100))
+    expect(right).toBeGreaterThan(0)
+    expect(wrong).toBe(0)
+    await a.removeAllChannels()
+    await b.removeAllChannels()
   }, 30_000)
 })

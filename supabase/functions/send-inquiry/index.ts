@@ -91,6 +91,8 @@ Deno.serve(async req => {
   }
   await notifyAdmin(inquiry.id, email, !!user, body, false)
   // 비회원에게는 접수 메일로 문의 번호와 링크를 보내요(회원은 메모 화면의 "문의"에서 봐요).
+  // 적은 이메일이 정말 그 사람 것인지 모르니, 적은 내용은 싣지 않고 정해진 문장과 링크만 보내요
+  // (남의 이메일을 적어 아무 글이나 memoir 이름으로 보내는 데 쓰이지 않게요).
   if (guestKey) {
     await sendMail({
       to: email,
@@ -98,7 +100,8 @@ Deno.serve(async req => {
       text: '문의를 잘 받았어요. 운영자가 읽고 답장해 드릴게요.\n\n'
         + `문의 내용과 답장은 아래 링크에서 보고, 이어서 쓸 수 있어요.\n${guestLink(inquiry.id, guestKey)}\n\n`
         + '이 메일에 바로 답장하면 운영자 화면에 남지 않아요. 위 링크에서 이어서 써 주세요.\n'
-        + `링크는 이 문의만 열 수 있어요. 다른 사람에게 전달하지 마세요.\n\n──\n${body}`,
+        + '링크는 이 문의만 열 수 있어요. 다른 사람에게 전달하지 마세요.\n'
+        + '문의한 적이 없다면 이 메일은 무시해 주세요.',
     })
   }
   return json({ ok: true, inquiryId: inquiry.id })
