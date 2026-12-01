@@ -11,7 +11,7 @@ import {
   ApiError, applyEffects, applyOp, cloneData, flushOp, listSections, replay, searchMemos, tempId, toMemo, trashMemos,
   type Data, type Effect, type FlushContext, type MemoBody, type MemoRow, type Op,
 } from './offline'
-import { AUTO_LOGIN_KEY } from './supabase'
+import { AUTO_LOGIN_KEY, supabase } from './supabase'
 
 type Entry = { seq: number; op: Op }
 type Session = {
@@ -357,11 +357,23 @@ function open(user: User): Promise<void> {
   const timer = setInterval(visible, 300_000)
   // 이 기기에 남기지 않을 때는 보내지 못한 변경이 탭을 닫으면 사라지니 한 번 물어봐요.
   const unload = (e: BeforeUnloadEvent) => { if (!me.db && me.outbox.length) e.preventDefault() }
+  // 여러 기기 실시간 동기화: 다른 기기(나 다른 탭)에서 메모나 섹션을 바꾸면 비공개 채널 sync:<내 번호>로
+  // 내용 없는 신호가 와요(웹소켓). 몰려오면 0.8초 모아 한 번 맞춰요. 끊겼다 다시 이어지면 그 사이 것도 맞춰요.
+  let live: ReturnType<typeof supabase.channel> | undefined
+  let liveTimer: ReturnType<typeof setTimeout> | undefined
+  void supabase.realtime.setAuth().then(() => {
+    if (s !== me) return
+    live = supabase.channel(`sync:${user.id}`, { config: { private: true } })
+      .on('broadcast', { event: 'changed' }, () => { clearTimeout(liveTimer); liveTimer = setTimeout(() => void sync(me), 800) })
+      .subscribe(status => { if (status === 'SUBSCRIBED' && me.lastPull) void sync(me) })
+  })
   window.addEventListener('online', online)
   window.addEventListener('offline', emitStatus)
   window.addEventListener('beforeunload', unload)
   document.addEventListener('visibilitychange', visible)
   me.dispose = () => {
+    clearTimeout(liveTimer)
+    if (live) void supabase.removeChannel(live)
     clearInterval(timer)
     clearTimeout(me.retry)
     window.removeEventListener('online', online)

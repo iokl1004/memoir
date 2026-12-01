@@ -44,6 +44,9 @@ const AUTOSAVE_MS = 1000
 /** 자동 저장을 끄면 '0'. 기기마다 따로 기억해요. */
 const AUTOSAVE_KEY = 'memoir-autosave'
 
+/** 다른 기기에서 고친 내용을 받아 왔을 때 잠깐 보여요. 이 기기에서 다시 저장하면 지워요. */
+const REMOTE_EDIT = '다른 기기에서 고친 내용을 받아 왔어요.'
+
 export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyChange, onSaved, onDeleted, onClose, onError }: {
   memoId: number | null
   /** 목록으로 나가거나 다른 메모를 열 때, 묻지 않고 먼저 저장하려고 바깥에 저장 함수를 건네요. 저장하면 true */
@@ -178,6 +181,34 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
   const dirty = draft.title !== saved.title || draft.html !== saved.html
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
 
+  // 다른 기기에서 이 메모를 고치면(실시간 동기화) 여기서 쓰고 있지 않을 때만 새 내용으로 바꿔요.
+  // 쓰던 내용이 있으면 그대로 두고, 저장할 때 지금처럼 충돌을 알아채 따로 저장해요.
+  const dirtyRef = useRef(dirty)
+  useEffect(() => { dirtyRef.current = dirty })
+  useEffect(() => onStore('change', () => {
+    const current = memoRef.current
+    if (!current || !editor || dirtyRef.current || busyRef.current) return
+    store.memo(current.id).then(async m => {
+      const now = memoRef.current
+      if (editor.isDestroyed || dirtyRef.current || busyRef.current || !now || now.id !== current.id || m.updatedAt === now.updatedAt) return
+      const body = m.contentHtml ?? textToHtml(m.content)
+      const sameBody = toStoredHtml(editor.getHTML()) === body
+      if (!sameBody) {
+        const html = await toEditorHtml(body)
+        if (editor.isDestroyed || dirtyRef.current) return
+        const at = editor.state.selection.from
+        editor.commands.setContent(html, { emitUpdate: false })
+        if (editor.isFocused) editor.commands.setTextSelection(Math.min(at, editor.state.doc.content.size - 1))
+      }
+      const d = { title: m.title === '제목 없음' ? '' : m.title, html: editor.getHTML() }
+      if (!sameBody || m.title !== now.title) setStatus(REMOTE_EDIT)
+      setMemo(m)
+      setSaved(d)
+      setDraft(d)
+      setTextLength(editor.getText().length)
+    }, () => undefined)
+  }), [editor])
+
   // 저장하지 않은 채로 탭을 닫으면 브라우저가 한 번 물어봐요.
   useEffect(() => {
     if (!dirty) return
@@ -208,7 +239,7 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
         notify(navigator.onLine ? `${name} 저장했어요.` : `${name} 이 기기에 저장했어요. 인터넷에 연결되면 서버에 보낼게요.`)
         setStatus('')
       }
-      else setStatus(s => (s.startsWith('저장하지 못했어요') ? '' : s))
+      else setStatus(s => (s.startsWith('저장하지 못했어요') || s === REMOTE_EDIT ? '' : s))
       onSaved(result)
       return true
     } catch (err) {
