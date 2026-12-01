@@ -233,6 +233,17 @@ export const api = {
     authStorage.removeItem(USER_KEY)
     await supabase.auth.signOut({ scope: 'local' })
   },
+  /** 메모의 공유 링크 열쇠. 꺼져 있으면 null */
+  shareKey: async (memoId: number) =>
+    (await db<{ key: string } | null>(supabase.from('memo_shares').select('key').eq('memo_id', memoId).maybeSingle()))?.key ?? null,
+  /** 공유 링크를 켜요(열쇠는 서버가 만들어요). */
+  share: async (memoId: number) =>
+    (await db<{ key: string }>(supabase.from('memo_shares').insert({ memo_id: memoId }).select('key').single())).key,
+  /** 공유 링크를 꺼요. 예전 링크는 바로 막혀요. */
+  unshare: (memoId: number) => db(supabase.from('memo_shares').delete().eq('memo_id', memoId)).then(() => undefined),
+  /** 공유 링크로 메모 보기(로그인 필요 없음). images: 그림 번호 → 한 시간짜리 주소의 뒤쪽(/storage/v1/...). Supabase 주소를 앞에 붙여 써요. */
+  sharedMemo: (id: number, key: string) =>
+    fn<{ title: string; content: string; html: string | null; updatedAt: string; images: Record<string, string> }>('shared-memo', { id, key }),
   /** 그림 저장 공간에서 쓴 바이트 수 */
   imageUsage: () => db<number>(supabase.rpc('image_usage')),
 }

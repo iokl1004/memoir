@@ -440,6 +440,11 @@ export const store = {
     const { d } = await view()
     return searchMemos(d, { ...filter, sectionId: filter.sectionId === undefined ? undefined : resolve(filter.sectionId) }, sort, page, size)
   },
+  /** 서버에 있는 메모의 제목과 글(휴지통 빼고). 의미 검색 색인(semantic.ts)에 써요. */
+  serverTexts: async (): Promise<{ id: number; text: string }[]> => {
+    const { me } = await view()
+    return [...me.snapshot.memos.values()].filter(m => !m.deletedAt).map(m => ({ id: m.id, text: `${m.title}\n${m.content}` }))
+  },
   memo: async (id: number): Promise<Memo> => {
     const row = (await view()).d.memos.get(resolve(id))
     if (!row) throw new ApiError(404, '메모를 찾을 수 없어요.')

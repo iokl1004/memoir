@@ -654,3 +654,26 @@ button.admin-tile::after { content: "목록 보기 →"; margin-top: auto; paddi
 /* guest inquiry page (/inquiry): the login panel, a bit wider for the conversation */
 .guest-inquiry__panel { width: min(100%, 560px); }
 .guest-inquiry .brand { text-decoration: none; color: var(--ink); }
+
+/* shared memo page (/s): the login panel, as wide as a reading column; the editor's body styles */
+.shared-memo__panel { width: min(100%, 720px); }
+.shared-memo .brand { text-decoration: none; color: var(--ink); }
+.shared-memo__title { font: 500 var(--t-card, 24px)/1.3 var(--font-display); letter-spacing: var(--display-tracking); overflow-wrap: anywhere; }
+.shared-memo__body { margin-top: var(--s-4); outline: none; }
+.shared-memo__body img { max-width: 100%; height: auto; }
+.share { width: min(100% - 2 * var(--s-5), 480px); }
+.share .field { margin-top: var(--s-3); }
+.share .btn-row { margin-top: var(--s-4); justify-content: flex-end; align-items: center; }
+.shared-memo__body .ProseMirror-selectednode { outline: none; }
+
+/* semantic search: under the search results, a quiet block in the list's own rows */
+.semantic { margin-top: var(--s-5); padding: 0 var(--s-5); display: grid; gap: var(--s-2); justify-items: start; }
+.semantic__title { font: 500 var(--t-small)/1.4 var(--font-text); color: var(--ink); }
+.semantic__note { font-size: var(--t-small); color: var(--muted); line-height: 1.6; }
+.semantic__note:empty { display: none; }
+.semantic__list { justify-self: stretch; margin: 0 calc(-1 * var(--s-5)); }
+.semantic__off { font-size: var(--t-label); }
+/* related memos: one line of links between the body and the editor's foot */
+.related { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-3) 0; border-top: 1px solid var(--line); font-size: var(--t-small); }
+.related__label { color: var(--muted); }
+.related__item { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

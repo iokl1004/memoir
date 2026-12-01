@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { ApiError, type Memo } from './api'
+import { ApiError, type Memo, type MemoSummary } from './api'
 import { editorSrc, toEditorHtml, toStoredHtml } from './images'
+import { MemoImage, textToHtml } from './memoSchema'
+import ShareDialog from './ShareDialog'
+import { RelatedMemos } from './SemanticPanel'
 import { josa, notify } from './notify'
 import { onStore, resolve, store } from './store'
 
@@ -14,26 +16,6 @@ const MAX_CONTENT = 20_000
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 type Draft = { title: string; html: string }
-
-/** 그림 기능 전에 쓴 메모(글자만)를 문단 HTML로 바꿔요. */
-function textToHtml(text: string): string {
-  const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  return text.split('\n').map(line => `<p>${escape(line)}</p>`).join('')
-}
-
-/** 그림 번호(data-img)를 편집기 안에서도 잃지 않게 해요. 저장할 때 이 번호로 "/img/번호" 주소를 만들어요. */
-const MemoImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      imageId: {
-        default: null,
-        parseHTML: el => el.getAttribute('data-img'),
-        renderHTML: attrs => (attrs.imageId ? { 'data-img': attrs.imageId } : {}),
-      },
-    }
-  },
-})
 
 function imageFiles(list: FileList | null | undefined): File[] {
   return [...(list ?? [])].filter(f => f.type.startsWith('image/'))
@@ -47,8 +29,12 @@ const AUTOSAVE_KEY = 'memoir-autosave'
 /** 다른 기기에서 고친 내용을 받아 왔을 때 잠깐 보여요. 이 기기에서 다시 저장하면 지워요. */
 const REMOTE_EDIT = '다른 기기에서 고친 내용을 받아 왔어요.'
 
-export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyChange, onSaved, onDeleted, onClose, onError }: {
+export default function MemoEditor({ memoId, canShare, onOpenMemo, initialSectionId, saveRef, onDirtyChange, onSaved, onDeleted, onClose, onError }: {
   memoId: number | null
+  /** 공유 링크를 만들 수 있는지(체험에서는 서버가 없어서 못 해요) */
+  canShare: boolean
+  /** 비슷한 메모를 누르면 그 메모로 가요. */
+  onOpenMemo: (memo: MemoSummary) => void
   /** 목록으로 나가거나 다른 메모를 열 때, 묻지 않고 먼저 저장하려고 바깥에 저장 함수를 건네요. 저장하면 true */
   saveRef: { current: (() => Promise<boolean>) | null }
   initialSectionId?: number
@@ -69,6 +55,7 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
   const [uploading, setUploading] = useState(0)
+  const [sharing, setSharing] = useState(false)
   const editorRef = useRef<Editor | null>(null)
 
   /** 그림을 올리고 pos(없으면 커서 자리)에 넣어요. 붙여넣기와 끌어 놓기가 함께 써요. */
@@ -316,6 +303,9 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
             {memo.pinned ? '고정 풀기' : '맨 위에 고정'}
           </button>
         )}
+        {canShare && memo && memo.id > 0 && (
+          <button type="button" className="textbtn" aria-haspopup="dialog" onClick={() => setSharing(true)}>공유</button>
+        )}
         {/* 누르는 동안 본문 커서를 잃지 않게 mousedown을 막아요. */}
         <button type="button" className="textbtn" onMouseDown={e => e.preventDefault()}
                 onClick={() => editor?.chain().focus().toggleTaskList().run()}>
@@ -336,6 +326,8 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
       {/* 편집기는 불러오는 동안에도 있어야 본문을 넣을 수 있어서, 감추기만 해요. */}
       <EditorContent editor={editor} className="editor__body" hidden={loading} />
 
+      {canShare && memo && <RelatedMemos memoId={memo.id} onOpen={onOpenMemo} />}
+
       <div className="editor__foot" hidden={loading}>
         <p className="editor__meta">
           {memo && <>
@@ -352,6 +344,7 @@ export default function MemoEditor({ memoId, initialSectionId, saveRef, onDirtyC
         </div>
       </div>
       <p className="status" role="status">{status}</p>
+      {sharing && memo && <ShareDialog memoId={memo.id} onClose={() => setSharing(false)} />}
     </form>
   )
 }

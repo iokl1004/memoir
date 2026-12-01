@@ -447,3 +447,7 @@ verify_jwt = false
 # 비회원 문의 링크(문의 번호와 열쇠로 확인해요)
 [functions.guest-inquiry]
 verify_jwt = false
+
+# 읽기 전용 공유 링크(메모 번호와 열쇠로 확인해요)
+[functions.shared-memo]
+verify_jwt = false
