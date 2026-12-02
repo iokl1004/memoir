@@ -115,12 +115,6 @@ export default function Workspace({ user, onLogout }: { user: User; onLogout: ()
     return () => store.close()
   }, [user])
   useEffect(() => onStore('change', () => setRev(r => r + 1)), [])
-  // shortcut: 2026-12-01에 뺀 의미 검색이 이 기기에 남긴 설정과 모델 파일(약 120MB)을 지워요. 몇 달 뒤 지워도 돼요.
-  useEffect(() => {
-    if (localStorage.getItem('memoir-semantic') === null) return
-    localStorage.removeItem('memoir-semantic')
-    void globalThis.caches?.delete('transformers-cache').catch(() => undefined)
-  }, [])
   useEffect(() => onStore('notice', setStatus), [])
   useEffect(() => onStore('auth', expired), [expired])
   // 보낼 때 사본으로 저장했거나 새로 살린 메모로 고른 메모를 바꿔요. 편집기는 쓰던 내용 그대로예요.
