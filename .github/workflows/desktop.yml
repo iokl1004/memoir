@@ -23,13 +23,13 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # 외부 액션은 내용이 바뀌지 않게 커밋 번호로 고정해요. 올릴 때는 새 번호를 확인해 바꿔요.
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: desktop/src-tauri
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       # 태그 번호와 앱 버전이 다르면 설치 파일 안의 버전과 릴리스 이름이 어긋나서 멈춰요.
@@ -50,7 +50,7 @@ jobs:
       - name: 파일 이름 고정
         shell: pwsh
         run: Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName memoir-setup.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: memoir-setup
           path: |
@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: memoir-setup
       # 태그 이름은 명령어에 바로 끼우지 않고 환경 변수로 넘겨요.
