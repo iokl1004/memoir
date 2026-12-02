@@ -14,6 +14,15 @@ memoir를 처음 만든 날부터 날마다 무엇을 바꿨는지 적어요. �
 
 ## 2026-12-02 (수)
 
+**GitHub Actions 액션 버전 올리기** ([`1fcda18`](https://github.com/iokl1004/memoir/commit/1fcda18))
+- checkout·setup-node·upload-artifact·download-artifact를 Node 24에서 도는 버전으로 올렸어요. Node 20 지원 종료 경고가 사라졌어요.
+
+**의미 검색 정리 코드 삭제** ([`bf8e83a`](https://github.com/iokl1004/memoir/commit/bf8e83a))
+- 의미 검색을 뺀 뒤 기기에 남은 설정과 모델 파일을 지우던 일회성 코드를 지웠어요.
+
+**README 최신화, 릴리즈 노트 추가** ([`36ca3c7`](https://github.com/iokl1004/memoir/commit/36ca3c7))
+- README에 실시간, 공유 링크, 문의하기, 관리자 화면을 넣고 테스트 수를 고쳤어요. 이 릴리즈 노트를 처음 만들었어요.
+
 **소개 영상에 실시간 장면 추가** ([`c5ff28d`](https://github.com/iokl1004/memoir/commit/c5ff28d))
 - 소개 영상을 118초, 12장면으로 다시 찍었어요. 마지막 두 장면은 PC 창과 휴대폰 창을 나란히 놓고 보여 줘요.
   - 여러 기기 동기화: PC에서 쓰면 휴대폰에, 휴대폰에서 체크하면 PC에 바로 나타나요.
